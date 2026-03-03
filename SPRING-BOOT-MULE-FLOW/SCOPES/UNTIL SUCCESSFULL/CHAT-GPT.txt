@@ -1,0 +1,74 @@
+package com.example.retrydemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+public class UntilSuccessfulApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(UntilSuccessfulApplication.class, args);
+    }
+
+    // ---------------- CONTROLLER ----------------
+    @RestController
+    @RequestMapping("/api")
+    class RetryController {
+
+        private final RetryService retryService;
+
+        public RetryController(RetryService retryService) {
+            this.retryService = retryService;
+        }
+
+        @GetMapping("/retry")
+        public String executeRetry() {
+            return retryService.processWithRetry();
+        }
+    }
+
+    // ---------------- SERVICE ----------------
+    @Service
+    class RetryService {
+
+        private int attempt = 0;
+
+        public String processWithRetry() {
+
+            int maxRetries = 5;
+
+            while (attempt < maxRetries) {
+                try {
+                    attempt++;
+
+                    System.out.println("Attempt: " + attempt);
+
+                    // Simulate failure for first 3 attempts
+                    if (attempt < 4) {
+                        throw new RuntimeException("Simulated failure");
+                    }
+
+                    return "Success on attempt: " + attempt;
+
+                } catch (Exception e) {
+
+                    System.out.println("Error: " + e.getMessage());
+
+                    if (attempt >= maxRetries) {
+                        throw new RuntimeException("All retries failed after " + maxRetries + " attempts");
+                    }
+
+                    try {
+                        Thread.sleep(2000); // wait before retry (like Mule delay)
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+
+            throw new RuntimeException("Unexpected error");
+        }
+    }
+}

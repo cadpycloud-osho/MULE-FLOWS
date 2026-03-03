@@ -1,0 +1,141 @@
+import io.micrometer.core.instrument.Metrics;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.batch.core.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.core.step.skip.SkipPolicy;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Configuration
+@EnableCaching
+@EnableScheduling
+public class ConnectorLoadBatchJobConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(ConnectorLoadBatchJobConfig.class);
+
+    @Autowired private JobLauncher jobLauncher;
+    @Autowired private JobRepository jobRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private BusinessService businessService;
+    @Autowired private IdempotentService idempotentService;
+    @Autowired private CacheManager cacheManager;
+    @Autowired private TemplateEngine templateEngine;
+
+    // ========================================================================
+    // ERROR HANDLER (Replaces <on-error-continue>)
+    // ========================================================================
+    @Bean
+    public SkipPolicy connectorloadSkipPolicy() {
+        return (Throwable t, long skipCount) -> {
+            // This replicates "on-error-continue" by returning true.
+            // It logs the exception and allows the batch to proceed.
+            log.error("[on-error-continue] Skipping record due to error: {}. Skip count: {}", 
+                      t.getMessage(), skipCount);
+            return true; 
+        };
+    }
+
+    // ========================================================================
+    // SCHEDULER (Fixed Frequency)
+    // ========================================================================
+    @Scheduled(fixedRate = 60000)
+    public void scheduledJobTrigger() throws Exception {
+        jobLauncher.run(connectorloadBatchJob(), new JobParametersBuilder()
+                .addString("runId", UUID.randomUUID().toString()).toJobParameters());
+    }
+
+    // ========================================================================
+    // MAIN JOB: connectorloadBatch_Job
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(mainStep())
+                .build();
+    }
+
+    @Bean
+    public Step mainStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, Map<String, Object>>chunk(10, transactionManager) // Aggregator
+                .reader(new ListItemReader<>(Arrays.asList("TX_001", "ERROR_TRIGGER", "TX_002")))
+                .processor(compositeProcessor())
+                .faultTolerant() 
+                .skipPolicy(connectorloadSkipPolicy()) // Injects error handler
+                .skip(Exception.class)                 // Replicates "logException=true"
+                .writer(chunk -> {
+                    MDC.put("transactionId", UUID.randomUUID().toString()); // Transaction Tracking
+                    try {
+                        chunk.forEach(item -> {
+                            // Invalidate Cache Key
+                            if (cacheManager.getCache("connectorCache") != null)
+                                cacheManager.getCache("connectorCache").evict(item.get("id"));
+                            
+                            // Parse Template
+                            Context ctx = new Context();
+                            ctx.setVariables(item);
+                            log.info("Output: {}", templateEngine.process("Result for [[${id}]]", ctx));
+                        });
+                    } finally {
+                        MDC.remove("transactionId");
+                    }
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, Map<String, Object>> compositeProcessor() {
+        return item -> {
+            // Simulate an error to trigger skip policy
+            if ("ERROR_TRIGGER".equals(item)) throw new RuntimeException("Simulated DW Transformation Error");
+            
+            // Idempotent Validator
+            if (idempotentService.isDuplicate(item)) return null;
+
+            // Flow Ref & Transform
+            String result = businessService.processLogic(item);
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("id", item);
+            payload.put("result", result);
+            payload.put("status", "SUCCESS");
+            return payload;
+        };
+    }
+
+    // ========================================================================
+    // SERVICES & ADDITIONAL JOBS
+    // ========================================================================
+    @Service
+    public static class IdempotentService {
+        private final Set<String> ids = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !ids.add(id); }
+    }
+
+    @Service
+    public static class BusinessService {
+        public String processLogic(String in) { return "Processed_" + in; }
+    }
+
+    @Bean public Job batchJob1() { return new JobBuilder("Batch_Job1", jobRepository).start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J1"))).writer(c -> {}).build()).build(); }
+    @Bean public Job connectorloadBatchJob2() { return new JobBuilder("connectorloadBatch_Job2", jobRepository).start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J2"))).writer(c -> {}).build()).build(); }
+}

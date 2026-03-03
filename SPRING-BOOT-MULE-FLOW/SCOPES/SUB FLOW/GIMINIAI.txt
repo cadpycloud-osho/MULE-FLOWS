@@ -1,0 +1,66 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class SubFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(SubFlowApplication.class, args);
+    }
+}
+
+// 1. The Service layer containing the Main Flow and the Sub-Flow
+@Service
+class IntegrationService {
+    private static final Logger logger = LoggerFactory.getLogger(IntegrationService.class);
+
+    /**
+     * Equivalent to a Main <flow>
+     */
+    public String mainFlow(String input) {
+        logger.info("Main Flow started");
+        
+        // Processing logic...
+        String data = "Processed: " + input;
+
+        // Equivalent to <flow-ref name="connectorloadSub_Flow" />
+        String result = connectorloadSub_Flow(data);
+
+        logger.info("Main Flow resumed and finishing");
+        return result;
+    }
+
+    /**
+     * Equivalent to <sub-flow name="connectorloadSub_Flow">
+     * In Java, we use a private method to represent a sub-flow to encapsulate 
+     * logic that shouldn't be called directly from outside the service.
+     */
+    private String connectorloadSub_Flow(String payload) {
+        logger.info("Entering Sub-Flow: connectorloadSub_Flow");
+        
+        // This runs in the same thread as mainFlow, just like a Mule sub-flow
+        String transformed = payload.replace("Processed", "SubFlow-Transformed");
+        
+        logger.info("Exiting Sub-Flow");
+        return transformed;
+    }
+}
+
+// 2. Controller to trigger the execution
+@RestController
+class FlowController {
+    private final IntegrationService integrationService;
+
+    public FlowController(IntegrationService integrationService) {
+        this.integrationService = integrationService;
+    }
+
+    @GetMapping("/run")
+    public String run() {
+        return integrationService.mainFlow("SampleData");
+    }
+}

@@ -1,0 +1,51 @@
+package com.example.flowref;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+public class FlowReferenceApplication implements CommandLineRunner {
+
+    private final SubFlowService subFlowService;
+
+    public FlowReferenceApplication(SubFlowService subFlowService) {
+        this.subFlowService = subFlowService;
+    }
+
+    public static void main(String[] args) {
+        SpringApplication.run(FlowReferenceApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("Main Flow Started...");
+
+        String input = "Hello Mule Conversion";
+
+        // Equivalent to <flow-ref>
+        String result = subFlowService.subFlow(input);
+
+        System.out.println("Response from Sub Flow: " + result);
+
+        System.out.println("Main Flow Completed.");
+    }
+}
+
+
+// ======================================================
+// Sub Flow (Equivalent to referenced flow)
+// ======================================================
+@Service
+class SubFlowService {
+
+    public String subFlow(String message) {
+
+        System.out.println("Sub Flow Executing...");
+
+        // Processing logic
+        return message.toUpperCase();
+    }
+}

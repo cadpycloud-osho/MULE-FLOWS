@@ -1,0 +1,41 @@
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Java implementation of <ee:transform>.
+ * In Mule: output application/java --- { "key": "value" }
+ * In Java: We use a Map or a specific POJO class.
+ */
+public class DataTransformer {
+
+    public static void main(String[] args) {
+        DataTransformer transformer = new DataTransformer();
+
+        // 1. Input Data (Equivalent to the 'payload' before transformation)
+        Map<String, Object> inputPayload = new HashMap<>();
+        inputPayload.put("firstName", "Jane");
+        inputPayload.put("lastName", "Doe");
+
+        // 2. The Transform Logic (Equivalent to the DataWeave script)
+        System.out.println("--- Executing Transform Message ---");
+        Object result = transformer.transform(inputPayload);
+
+        System.out.println("Output Payload: " + result);
+    }
+
+    /**
+     * Replicates the %dw 2.0 logic.
+     * This method constructs the output object structure.
+     */
+    public Map<String, Object> transform(Map<String, Object> payload) {
+        // Equivalent to the { } block in your DW script
+        Map<String, Object> output = new HashMap<>();
+
+        // Example of mapping logic:
+        // output.put("fullName", payload.get("firstName") + " " + payload.get("lastName"));
+        
+        // Based on your specific XML: 
+        // output application/java --- { }
+        return output; 
+    }
+}

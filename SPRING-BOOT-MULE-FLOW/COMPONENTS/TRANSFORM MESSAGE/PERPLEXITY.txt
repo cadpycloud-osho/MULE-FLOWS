@@ -1,0 +1,42 @@
+package com.example.demo;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+import java.util.HashMap;
+
+@SpringBootApplication
+public class TransformMessageApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(TransformMessageApp.class, args);
+	}
+}
+
+@RestController
+class TransformController {
+
+	private final ObjectMapper mapper = new ObjectMapper();
+
+	// Input: any payload from client
+	// Output: an empty Java map (equivalent to DataWeave `{}`)
+	@PostMapping("/transform-message")
+	public Map<String, Object> transformMessage(@RequestBody(required = false) Object input)
+			throws JsonProcessingException {
+
+		// Mimics: %dw 2.0
+		//         output application/java
+		//         ---
+		//         {}
+		Map<String, Object> output = new HashMap<>();
+		// you can optionally log or inspect input here if you like
+
+		return output;
+	}
+}

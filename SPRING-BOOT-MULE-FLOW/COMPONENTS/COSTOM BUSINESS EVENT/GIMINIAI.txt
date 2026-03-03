@@ -1,0 +1,85 @@
+import io.micrometer.core.instrument.Metrics;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+
+@Configuration
+public class BatchJobsConfiguration {
+
+    // ========================================================================
+    // TRACKING LOGIC (Replaces <tracking:custom-event>)
+    // ========================================================================
+    private void trackBusinessEvent(String jobName, String status) {
+        // This pushes a custom metric to Actuator/Prometheus/CloudWatch
+        Metrics.counter("business.event.custom", "job.name", jobName, "status", status).increment();
+        System.out.println("Custom Business Event Tracked for: " + jobName);
+    }
+
+    // ========================================================================
+    // JOB 1: Batch_Step1
+    // ========================================================================
+    @Bean
+    public Job batchJob1(JobRepository jobRepository, Step step1) {
+        return new JobBuilder("Batch_Job1", jobRepository).start(step1).build();
+    }
+
+    @Bean
+    public Step step1(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step1", jobRepository)
+                .<String, String>chunk(5, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("J1-Rec1", "J1-Rec2")))
+                .writer(items -> {
+                    items.forEach(System.out::println);
+                    trackBusinessEvent("Batch_Job1", "SUCCESS"); // Custom Tracking
+                }).build();
+    }
+
+    // ========================================================================
+    // JOB 2: connectorloadBatch_Job2
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob2(JobRepository jobRepository, Step batchStep2) {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository).start(batchStep2).build();
+    }
+
+    @Bean
+    public Step batchStep2(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step2", jobRepository)
+                .<String, String>chunk(5, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("J2-Rec1", "J2-Rec2")))
+                .writer(items -> {
+                    items.forEach(System.out::println);
+                    trackBusinessEvent("connectorloadBatch_Job2", "PROCESSED"); // Custom Tracking
+                }).build();
+    }
+
+    // ========================================================================
+    // JOB 3: connectorloadBatch_Job (With Aggregator)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob(JobRepository jobRepository, Step batchStep) {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository).start(batchStep).build();
+    }
+
+    @Bean
+    public Step batchStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager) // This is your Aggregator
+                .reader(new ListItemReader<>(Arrays.asList("Agg-1", "Agg-2", "Agg-3")))
+                .writer(items -> {
+                    // Aggregator Logic
+                    System.out.println("Writing aggregated chunk of " + items.size());
+                    trackBusinessEvent("connectorloadBatch_Job", "AGGREGATED_WRITE"); // Custom Tracking
+                }).build();
+    }
+}

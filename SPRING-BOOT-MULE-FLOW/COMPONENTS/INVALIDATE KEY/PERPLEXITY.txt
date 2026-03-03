@@ -1,0 +1,70 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Map;
+
+@SpringBootApplication
+@EnableCaching
+public class CacheApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(CacheApp.class, args);
+	}
+}
+
+// Example service that caches data
+@RestController
+class CacheController {
+
+	private final CacheService cacheService = new CacheService();
+
+	// Emulates a cached lookup (like the Mule ee:cache)
+	@GetMapping("/data/{key}")
+	public String getData(@PathVariable String key) {
+		return cacheService.findDataByKey(key);
+	}
+
+	// Emulates the ee:invalidate‑key step: remove entry for a key
+	@DeleteMapping("/data/{key}")
+	public String invalidateKey(@PathVariable String key) {
+		cacheService.invalidateKey(key);
+		return "Key '" + key + "' invalidated";
+	}
+}
+
+class CacheService {
+
+	// Simple in‑memory cache; you can replace with Redis, Caffeine, etc.
+	private final Map<String, String> cache = new ConcurrentHashMap<>();
+
+	@Cacheable(value = "dataCache", key = "#key")
+	public String findDataByKey(String key) {
+		// Simulate a slow lookup; in real code you’d call DB / API
+		try {
+			Thread.sleep(100);
+		} catch (InterruptedException ignored) {}
+		return "data_for_" + key;
+	}
+
+	// This is the equivalent of <ee:invalidate-key>
+	@CacheEvict(value = "dataCache", key = "#key")
+	public void invalidateKey(String key) {
+		// Just remove the cache entry; the annotation handles it
+	}
+
+	// If you need to clear the whole cache (all keys)
+	@CacheEvict(value = "dataCache", allEntries = true)
+	public void invalidateAll() {
+		// Clear all data entries
+	}
+}

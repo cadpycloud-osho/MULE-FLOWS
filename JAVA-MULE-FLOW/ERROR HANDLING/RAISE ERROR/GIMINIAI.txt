@@ -1,0 +1,29 @@
+public class MuleRaiseErrorEquivalent {
+
+    public void validateData(String input) throws Exception {
+        System.out.println("Validating input: " + input);
+
+        if (input == null || input.isEmpty()) {
+            /* * This block represents <raise-error>
+             * You can define a Type (Namespace:Identifier) and Description
+             */
+            
+            // 1. Create the error instance
+            // 2. Interrupt the flow immediately
+            throw new Exception("APP:INVALID_INPUT - Input cannot be null or empty");
+        }
+
+        // This line will NEVER be reached if the error is raised
+        System.out.println("Processing valid data...");
+    }
+
+    public static void main(String[] args) {
+        MuleRaiseErrorEquivalent example = new MuleRaiseErrorEquivalent();
+        
+        try {
+            example.validateData(""); // This triggers the "Raise Error" logic
+        } catch (Exception e) {
+            System.err.println("Caught Raised Error: " + e.getMessage());
+        }
+    }
+}

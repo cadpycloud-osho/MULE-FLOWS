@@ -1,0 +1,70 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
+
+public class SchedulerWithRoundRobin implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithRoundRobin.class);
+    private int counter = 0;
+    private int roundRobinIndex = 0;
+    private final List<String> processors = Arrays.asList("Logger1", "Logger2");
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithRoundRobin(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with Round Robin Router started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        
+        // Exact XML sequence:
+        // 1. First logger (always executes)
+        LOGGER.info("First Logger - Round Robin entry (counter={})", counter);
+        
+        // 2. Round Robin router execution
+        roundRobinRouter();
+        
+        // 3. Second logger (always executes after router)
+        LOGGER.info("Final Logger - Round Robin complete (counter={})", counter);
+    }
+    
+    // Direct equivalent to <round-robin> router
+    private void roundRobinRouter() {
+        // Select next processor in rotation
+        String selectedProcessor = processors.get(roundRobinIndex % processors.size());
+        roundRobinIndex++;
+        
+        LOGGER.info("Round Robin selected: {} (index={})", selectedProcessor, roundRobinIndex - 1);
+        
+        // Execute selected processor (logger equivalent)
+        executeProcessor(selectedProcessor);
+    }
+    
+    private void executeProcessor(String processorName) {
+        switch (processorName) {
+            case "Logger1":
+                LOGGER.info("PROCESSOR Logger1 executed (Round {})", counter);
+                break;
+            case "Logger2":
+                LOGGER.info("PROCESSOR Logger2 executed (Round {})", counter);
+                break;
+            default:
+                LOGGER.warn("Unknown processor: {}", processorName);
+        }
+    }
+}

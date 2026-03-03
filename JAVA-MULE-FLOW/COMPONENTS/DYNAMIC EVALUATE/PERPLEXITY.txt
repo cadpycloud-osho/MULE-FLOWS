@@ -1,0 +1,66 @@
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.stereotype.Component;
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineManager;
+import javax.script.ScriptException;
+import java.util.Map;
+
+@Component
+public class DynamicEvaluateProcessor {
+    
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ScriptEngineManager scriptEngineManager = new ScriptEngineManager();
+    private final ScriptEngine dataweaveEngine; // Requires DataWeave engine or JavaScript fallback
+    
+    public DynamicEvaluateProcessor() {
+        // For production: Use Mule DataWeave Java API or DW 2.0 JavaScript engine
+        this.dataweaveEngine = scriptEngineManager.getEngineByName("JavaScript");
+    }
+    
+    public Object evaluateDynamicScript(String scriptExpression, Map<String, Object> parameters, 
+                                      Object payload, Map<String, Object> variables) {
+        
+        try {
+            // Step 1: Evaluate expression to get dynamic script content
+            String dynamicScript = evaluateExpression(scriptExpression, payload, variables);
+            
+            // Step 2: Merge with parameters (mimics <ee:parameters>)
+            ObjectNode context = objectMapper.valueToTree(parameters);
+            context.put("payload", objectMapper.valueToTree(payload));
+            context.set("vars", objectMapper.valueToTree(variables));
+            
+            // Step 3: Execute dynamic script (DataWeave or JavaScript)
+            return executeScript(dynamicScript, context);
+            
+        } catch (Exception e) {
+            throw new RuntimeException("Dynamic evaluation failed", e);
+        }
+    }
+    
+    private String evaluateExpression(String expression, Object payload, Map<String, Object> variables) {
+        // Simulate DataWeave expression evaluation: #[vars.dwScript]
+        if (expression.startsWith("#[")) {
+            String varName = expression.substring(2, expression.length() - 1).trim();
+            return (String) variables.getOrDefault(varName.replace("vars.", ""), "{}");
+        }
+        return expression;
+    }
+    
+    private Object executeScript(String script, ObjectNode context) throws ScriptException {
+        // DataWeave execution (requires Mule DW engine) or JavaScript fallback
+        String executableScript = String.format(
+            "var payload = %s; var vars = %s; %s", 
+            context.get("payload"), 
+            context.get("vars"), 
+            script
+        );
+        
+        var bindings = dataweaveEngine.createBindings();
+        bindings.set("payload", context.get("payload"));
+        bindings.set("vars", context.get("vars"));
+        
+        return dataweaveEngine.eval(executableScript, bindings);
+    }
+}

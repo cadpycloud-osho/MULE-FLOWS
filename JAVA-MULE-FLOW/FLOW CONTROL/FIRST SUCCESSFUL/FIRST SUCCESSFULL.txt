@@ -1,0 +1,3 @@
+<logger level="INFO" doc:name="Logger" doc:id="fde7911e-94b7-4649-aa94-ea13b2998fc2" />
+		<first-successful doc:name="First Successful" doc:id="6015af75-f8cc-429c-99fb-8b3451b740ed" />
+		<logger level="INFO" doc:name="Logger" doc:id="9e9bd364-6118-4e98-b13a-55ad89e37bd3" />

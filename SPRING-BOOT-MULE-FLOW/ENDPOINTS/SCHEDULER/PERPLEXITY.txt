@@ -1,0 +1,44 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@SpringBootApplication
+@EnableScheduling
+public class SchedulerApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(SchedulerApp.class, args);
+	}
+}
+
+@Component
+class MuleSchedulerEquivalent {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(MuleSchedulerEquivalent.class);
+
+	/**
+	 * Equivalent to Mule:
+	 * <scheduler>
+	 *   <scheduling-strategy>
+	 *     <fixed-frequency />
+	 *   </scheduling-strategy>
+	 * </scheduler>
+	 *
+	 * Runs every 1 second (fixed rate).
+	 */
+	@Scheduled(fixedRate = 1000) // 1000 ms = 1 second
+	public void scheduledFlow() {
+		log.info("Scheduler triggered (like Mule Scheduler with fixed-frequency)");
+		// Put your “onScheduler” logic here, e.g.:
+		//  - call a service
+		//  - emit a message
+		//  - call an HTTP endpoint
+	}
+}

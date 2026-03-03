@@ -1,0 +1,31 @@
+package com.example.choice;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ChoiceRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ChoiceRoute());
+        main.run(args);
+    }
+
+    public static class ChoiceRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:choiceRoute")
+                .routeId("choiceRoute")
+
+                // Equivalent of <choice>
+                .choice()
+                    .when(simple("${body} != null"))
+                        .log("INFO: Body is not null: ${body}")
+                    .otherwise()
+                        .log("INFO: Body is null")
+                .end();
+        }
+    }
+}

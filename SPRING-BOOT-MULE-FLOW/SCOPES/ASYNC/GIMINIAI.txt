@@ -1,0 +1,73 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import java.util.concurrent.Executor;
+
+@SpringBootApplication
+public class AsyncApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(AsyncApplication.class, args);
+    }
+}
+
+// 1. Configuration to enable Asynchronous behavior
+@Configuration
+@EnableAsync
+class AsyncConfig {
+    @Bean(name = "muleLikeTaskExecutor")
+    public Executor taskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(5);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(500);
+        executor.setThreadNamePrefix("MuleAsync-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+// 2. Service containing the logic that was inside the <async> tag
+@Service
+class IntegrationService {
+
+    @Async("muleLikeTaskExecutor")
+    public void processAsyncWork(String data) {
+        // This code runs in a separate thread, just like the Mule Async Scope
+        try {
+            System.out.println("Processing '" + data + "' asynchronously on thread: " 
+                + Thread.currentThread().getName());
+            Thread.sleep(2000); // Simulating a long-running task
+            System.out.println("Async processing complete.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+
+// 3. Controller to trigger the flow
+@RestController
+class IntegrationController {
+    private final IntegrationService integrationService;
+
+    public IntegrationController(IntegrationService integrationService) {
+        this.integrationService = integrationService;
+    }
+
+    @GetMapping("/trigger")
+    public String triggerFlow() {
+        System.out.println("Flow started on thread: " + Thread.currentThread().getName());
+        
+        // Calling the async method
+        integrationService.processAsyncWork("MuleSourceData");
+
+        // This returns immediately without waiting for the service to finish
+        return "Main flow finished. Async process is running in the background.";
+    }
+}

@@ -1,0 +1,105 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MuleToCamelUnifiedMigration extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedMigration());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. FLOW REFERENCE MAPPING ---
+        // Mimics <flow-ref name="targetFlow" />
+        from("direct:mainFlow")
+            .routeId("Main_Flow")
+            .log("Starting main flow...")
+            .to("direct:targetSubFlow") // This is your flow-ref
+            .log("Returned from sub-flow.");
+
+        from("direct:targetSubFlow")
+            .routeId("Target_SubFlow")
+            .log("Executing logic inside the referenced flow (c435b561-c8a4-44e8-a875-540ce8a17b4a)");
+
+
+        // --- 2. DYNAMIC EVALUATE MAPPING ---
+        // Mimics <ee:dynamic-evaluate />
+        from("direct:dynamicEvaluate")
+            .routeId("Dynamic_Evaluate")
+            .recipientList(header("dynamicTarget")) // Resolves endpoint at runtime
+            .log("Dynamic evaluation complete (e5522eef-45f4-4da2-81bc-1f60b8cf04ff)");
+
+
+        // --- 3. CUSTOM BUSINESS EVENT MAPPING ---
+        // Mimics <tracking:custom-event />
+        from("direct:customBusinessEvent")
+            .routeId("Custom_Business_Event")
+            .log("Tracking Business Event ID: 9bac1819-00f8-488f-a392-b96c63f25277")
+            .to("mock:eventStore");
+
+
+        // --- 4. BATCH JOB: connectorloadBatch_Job1 ---
+        from("direct:batchJob1")
+            .routeId("batchJob1")
+            .split(body())
+                .to("direct:Batch_Step1");
+
+        from("direct:Batch_Step1")
+            .wireTap("direct:customBusinessEvent") // Track event asynchronously
+            .to("direct:targetSubFlow")           // Example of flow-ref inside a batch step
+            .log("Step 1 processed: ${body}");
+
+
+        // --- 5. BATCH JOB: connectorloadBatch_Job2 ---
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .split(body())
+                .to("direct:Batch_Step2");
+
+        from("direct:Batch_Step2")
+            .log("Step 2 processed: ${body}");
+
+
+        // --- 6. BATCH JOB: connectorloadBatch_Job (With Aggregator) ---
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Aggregated batch handled. Count: ${body.size}");
+    }
+
+    /**
+     * Aggregation Strategy to group items into a List
+     */
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

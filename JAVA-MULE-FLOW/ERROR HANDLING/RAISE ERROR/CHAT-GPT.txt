@@ -1,0 +1,76 @@
+package com.example.muleconversion;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@SpringBootApplication
+public class MuleRaiseErrorApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(MuleRaiseErrorApplication.class, args);
+    }
+}
+
+@RestController
+class ConnectorController {
+
+    @GetMapping("/process")
+    public String executeFlow() {
+
+        System.out.println("Flow started...");
+
+        // Equivalent to <raise-error />
+        raiseError("CUSTOM:BUSINESS_ERROR", "Invalid Data Provided");
+
+        return "This line will never execute";
+    }
+
+    private void raiseError(String errorType, String description) {
+        throw new CustomMuleException(errorType, description);
+    }
+}
+
+/*
+ * Custom Exception (Equivalent to Mule error type)
+ */
+class CustomMuleException extends RuntimeException {
+
+    private final String errorType;
+
+    public CustomMuleException(String errorType, String message) {
+        super(message);
+        this.errorType = errorType;
+    }
+
+    public String getErrorType() {
+        return errorType;
+    }
+}
+
+/*
+ * Global Error Handler (Equivalent to Mule error-handler)
+ */
+@RestControllerAdvice
+class GlobalExceptionHandler {
+
+    @ExceptionHandler(CustomMuleException.class)
+    public ResponseEntity<String> handleCustomException(CustomMuleException ex) {
+
+        String response = "Error Type: " + ex.getErrorType() +
+                          " | Description: " + ex.getMessage();
+
+        return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<String> handleGenericException(Exception ex) {
+
+        return new ResponseEntity<>(
+                "Unexpected Error: " + ex.getMessage(),
+                HttpStatus.INTERNAL_SERVER_ERROR
+        );
+    }
+}

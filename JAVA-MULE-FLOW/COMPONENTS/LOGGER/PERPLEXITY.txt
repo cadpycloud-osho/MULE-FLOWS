@@ -1,0 +1,141 @@
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class MuleLogger {
+    private static final Logger logger = LoggerFactory.getLogger(MuleLogger.class);
+    
+    /**
+     * MuleSoft <logger level="INFO"/> equivalent
+     * Logs message at INFO level with Mule-style formatting
+     */
+    public static void logInfo(String message) {
+        logger.info("INFO  || {} || {}", getCorrelationId(), message);
+    }
+    
+    /**
+     * Log with payload (Mule #[payload] equivalent)
+     */
+    public static void logInfoPayload(Object payload) {
+        logger.info("INFO  || {} || payload: {}", getCorrelationId(), payload);
+    }
+    
+    /**
+     * Log with attributes (Mule #[attributes] equivalent)
+     */
+    public static void logInfoAttributes(Object attributes) {
+        logger.info("INFO  || {} || attributes: {}", getCorrelationId(), attributes);
+    }
+    
+    /**
+     * Full Mule-style logger with all components
+     */
+    public static void logInfoFull(String category, String message, Object payload, Object attributes) {
+        String formattedMessage = String.format("%s || %s || payload: %s || attributes: %s", 
+            category, getCorrelationId(), payload, attributes);
+        logger.info(formattedMessage);
+    }
+    
+    /**
+     * Simulate Mule correlation ID (#[correlationId])
+     */
+    private static String getCorrelationId() {
+        return java.util.UUID.randomUUID().toString().substring(0, 8);
+    }
+    
+    // Additional log levels for completeness
+    public static void logError(String message) {
+        logger.error("ERROR || {} || {}", getCorrelationId(), message);
+    }
+    
+    public static void logError(String message, Throwable t) {
+        logger.error("ERROR || {} || {}", getCorrelationId(), message, t);
+    }
+    
+    public static void logWarn(String message) {
+        logger.warn("WARN  || {} || {}", getCorrelationId(), message);
+    }
+    
+    public static void logDebug(String message) {
+        logger.debug("DEBUG || {} || {}", getCorrelationId(), message);
+    }
+    
+    public static void logTrace(String message) {
+        logger.trace("TRACE || {} || {}", getCorrelationId(), message);
+    }
+    
+    /**
+     * MuleSoft Logger Component Usage Example
+     */
+    public static void main(String[] args) {
+        // === MULESOFT EQUIVALENT: <logger level="INFO" message="#[payload]"/>
+        MuleLogger.logInfoPayload("{\"orderId\":\"12345\", \"status\":\"completed\"}");
+        
+        // === MULESOFT EQUIVALENT: <logger level="INFO" message="Processing order #[vars.orderId]"/>
+        MuleLogger.logInfo("Processing order 12345");
+        
+        // === MULESOFT EQUIVALENT: <logger level="INFO" message="#[payload] correlationId="#[correlationId]"/>
+        MuleLogger.logInfoFull("order-flow", "Order processed", "order123", "user:john");
+        
+        // Error logging
+        try {
+            throw new RuntimeException("Order processing failed");
+        } catch (Exception e) {
+            MuleLogger.logError("Order processing failed", e);
+        }
+    }
+}
+
+
+
+
+
+MuleSoft <logger level="INFO"/> Mapping:
+
+text
+MuleSoft XML:
+<logger level="INFO" doc:name="Logger" message="#[payload]"/>
+
+Java equivalent:
+MuleLogger.logInfoPayload(payload);
+text
+MuleSoft XML:
+<logger level="INFO" message="Processing #[vars.orderId]"/>
+
+Java equivalent:
+MuleLogger.logInfo("Processing " + orderId);
+
+
+
+Maven Dependencies:
+
+xml
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>
+<!-- Add one of these implementations -->
+<dependency>
+    <groupId>ch.qos.logback</groupId>
+    <artifactId>logback-classic</artifactId>
+    <version>1.4.11</version>
+</dependency>
+logback.xml configuration (Mule-style):
+
+xml
+<configuration>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>
+Sample Output:
+
+text
+14:30:15.123 [main] INFO  MuleLogger - INFO  || abc12345 || payload: {"orderId":"12345"}
+14:30:15.124 [main] INFO  MuleLogger - INFO  || def67890 || Processing order 12345

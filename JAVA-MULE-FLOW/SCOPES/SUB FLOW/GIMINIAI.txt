@@ -1,0 +1,37 @@
+import java.util.logging.Logger;
+
+public class ConnectorSubFlow {
+
+    private static final Logger logger = Logger.getLogger(ConnectorSubFlow.class.getName());
+
+    /**
+     * This method represents the parent Flow
+     */
+    public void mainFlow(String payload) {
+        logger.info("Main Flow started. Calling sub-flow...");
+        
+        // Calling the sub-flow
+        String result = connectorloadSub_Flow(payload);
+        
+        logger.info("Main Flow resumed with result: " + result);
+    }
+
+    /**
+     * This method represents <sub-flow name="connectorloadSub_Flow" />
+     * In Java, sub-flows are best represented as private methods since 
+     * they are usually internal helper logic.
+     */
+    private String connectorloadSub_Flow(String data) {
+        /*
+         * Processors inside the sub-flow go here
+         */
+        logger.info("Executing sub-flow logic for: " + data);
+        
+        // Return value acts as the updated payload
+        return data.toUpperCase() + "_PROCESSED_IN_SUBFLOW";
+    }
+
+    public static void main(String[] args) {
+        new ConnectorSubFlow().mainFlow("mule_data");
+    }
+}

@@ -1,0 +1,50 @@
+package com.example.connectorflow;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+public class ConnectorLoadFlow2Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadFlow2Application.class, args);
+    }
+
+    // ---------------- CONTROLLER (Flow Trigger) ----------------
+    @RestController
+    @RequestMapping("/connector")
+    class ConnectorController {
+
+        private final ConnectorService connectorService;
+
+        public ConnectorController(ConnectorService connectorService) {
+            this.connectorService = connectorService;
+        }
+
+        @GetMapping("/load")
+        public String connectorloadFlow2() {
+
+            // Equivalent to Mule flow execution
+            return connectorService.processFlow();
+        }
+    }
+
+    // ---------------- SERVICE (Flow Logic) ----------------
+    @Service
+    class ConnectorService {
+
+        public String processFlow() {
+
+            System.out.println("connectorloadFlow2 started...");
+
+            // Add your logic here (DB, API call, transform, etc.)
+            String result = "Connector Load Flow 2 Executed Successfully";
+
+            System.out.println("connectorloadFlow2 completed.");
+
+            return result;
+        }
+    }
+}

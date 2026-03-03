@@ -1,0 +1,47 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class SchedulerWithErrorHandler implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithErrorHandler.class);
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithErrorHandler(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with error handler started - equivalent to Mule <error-handler/>");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        // Equivalent to Mule error handler scope around flow processing
+        try {
+            // Simulate connector load/processing (e.g., API call, DataWeave transform)
+            processPayload();
+            LOGGER.info("Processing succeeded at: {}", java.time.LocalDateTime.now());
+        } catch (Exception e) {
+            // Default error handler behavior: log and continue (non-critical)
+            LOGGER.error("Connector load error at {}: {}", java.time.LocalDateTime.now(), e.getMessage(), e);
+            // Optional: set default response or metrics like Mule default handler
+        }
+    }
+    
+    private void processPayload() throws Exception {
+        // Simulate potential connector failure (e.g., network issue)
+        if (Math.random() < 0.2) { // 20% failure rate for demo
+            throw new RuntimeException("Connector load failed - simulating ANY:CONNECTIVITY error");
+        }
+        // Normal processing: e.g., JSON/XML transform, API integration
+        LOGGER.debug("Payload processed successfully");
+    }
+}

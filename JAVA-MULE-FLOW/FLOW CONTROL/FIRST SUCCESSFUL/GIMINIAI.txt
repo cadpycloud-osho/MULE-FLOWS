@@ -1,0 +1,50 @@
+import java.util.logging.Logger;
+import java.util.function.Supplier;
+import java.util.List;
+import java.util.Arrays;
+
+public class MuleFirstSuccessfulEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleFirstSuccessfulEquivalent.class.getName());
+
+    public void executeProcess() throws Exception {
+        // 1. First Logger (INFO)
+        logger.info("Starting First Successful router...");
+
+        // 2. <first-successful> Logic
+        boolean success = false;
+        
+        // We define our routes as functional tasks that might fail
+        List<Runnable> routes = Arrays.asList(
+            () -> { throw new RuntimeException("Route 1 Failed"); },
+            () -> { System.out.println("Route 2: Executing logic..."); }, // This one succeeds
+            () -> { System.out.println("Route 3: This will not be reached"); }
+        );
+
+        for (Runnable route : routes) {
+            try {
+                route.run();
+                success = true;
+                break; // Exit loop on first success
+            } catch (Exception e) {
+                logger.warning("Route failed, trying next: " + e.getMessage());
+            }
+        }
+
+        // If no routes succeeded, throw a routing error
+        if (!success) {
+            throw new Exception("MULE:ROUTING - All routes in first-successful failed.");
+        }
+
+        // 3. Second Logger (INFO)
+        logger.info("Process completed successfully after finding a working route.");
+    }
+
+    public static void main(String[] args) {
+        try {
+            new MuleFirstSuccessfulEquivalent().executeProcess();
+        } catch (Exception e) {
+            System.err.println("Final Error: " + e.getMessage());
+        }
+    }
+}

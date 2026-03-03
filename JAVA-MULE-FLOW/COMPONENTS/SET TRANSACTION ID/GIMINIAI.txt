@@ -1,0 +1,201 @@
+import java.util.UUID;
+import java.util.Stack;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+
+public class TransactionTracker {
+    private static final Logger logger = LoggerFactory.getLogger(TransactionTracker.class);
+    private static final ThreadLocal<Stack<String>> transactionIdStack = new ThreadLocal<>();
+    private static final ConcurrentHashMap<String, TransactionInfo> transactions = new ConcurrentHashMap<>();
+    
+    public static class TransactionInfo {
+        private final String id;
+        private final String businessKey;
+        private final long startTime;
+        private String status = "STARTED";
+        
+        public TransactionInfo(String id, String businessKey) {
+            this.id = id;
+            this.businessKey = businessKey;
+            this.startTime = System.currentTimeMillis();
+        }
+        
+        public void complete() {
+            this.status = "COMPLETED";
+        }
+        
+        public void fail() {
+            this.status = "FAILED";
+        }
+    }
+    
+    /**
+     * MuleSoft <tracking:transaction doc:name="Set Transaction Id"/> equivalent
+     */
+    public static String setTransactionId(String businessKey) {
+        // Generate unique transaction ID
+        String txId = UUID.randomUUID().toString();
+        
+        // Push to thread-local stack (Mule transaction scoping)
+        Stack<String> stack = transactionIdStack.get();
+        if (stack == null) {
+            stack = new Stack<>();
+            transactionIdStack.set(stack);
+        }
+        stack.push(txId);
+        
+        // Store transaction info
+        transactions.put(txId, new TransactionInfo(txId, businessKey));
+        
+        // Set in MDC for logging
+        MDC.put("transactionId", txId);
+        MDC.put("businessKey", businessKey);
+        
+        logger.info("Transaction started: ID={}, BusinessKey={}", txId, businessKey);
+        return txId;
+    }
+    
+    /**
+     * Get current transaction ID (#[vars.transactionId] equivalent)
+     */
+    public static String getCurrentTransactionId() {
+        Stack<String> stack = transactionIdStack.get();
+        return stack != null && !stack.isEmpty() ? stack.peek() : null;
+    }
+    
+    /**
+     * Complete current transaction
+     */
+    public static void completeTransaction() {
+        String txId = getCurrentTransactionId();
+        if (txId != null) {
+            TransactionInfo tx = transactions.get(txId);
+            if (tx != null) {
+                tx.complete();
+                logger.info("Transaction completed: ID={}", txId);
+            }
+            
+            // Pop from stack
+            Stack<String> stack = transactionIdStack.get();
+            if (stack != null) {
+                stack.pop();
+                if (stack.isEmpty()) {
+                    transactionIdStack.remove();
+                    MDC.remove("transactionId");
+                    MDC.remove("businessKey");
+                } else {
+                    MDC.put("transactionId", stack.peek());
+                    TransactionInfo nextTx = transactions.get(stack.peek());
+                    if (nextTx != null) {
+                        MDC.put("businessKey", nextTx.businessKey);
+                    }
+                }
+            }
+        }
+    }
+    
+    /**
+     * Fail current transaction
+     */
+    public static void failTransaction() {
+        String txId = getCurrentTransactionId();
+        if (txId != null) {
+            TransactionInfo tx = transactions.get(txId);
+            if (tx != null) {
+                tx.fail();
+                logger.error("Transaction failed: ID={}", txId);
+            }
+        }
+    }
+    
+    /**
+     * Get transaction info by ID
+     */
+    public static TransactionInfo getTransaction(String txId) {
+        return transactions.get(txId);
+    }
+    
+    /**
+     * Clear all transactions (cleanup)
+     */
+    public static void clearAll() {
+        transactions.clear();
+        transactionIdStack.remove();
+        MDC.remove("transactionId");
+        MDC.remove("businessKey");
+    }
+    
+    // MuleSoft Usage Example
+    public static void main(String[] args) {
+        try {
+            // === MULESOFT EQUIVALENT: <tracking:transaction doc:name="Set Transaction Id"/>
+            String txId = TransactionTracker.setTransactionId("ORDER-12345");
+            
+            logger.info("Processing order...");
+            
+            // Simulate business logic
+            processOrder(txId);
+            
+            // Transaction completes successfully
+            TransactionTracker.completeTransaction();
+            
+        } catch (Exception e) {
+            TransactionTracker.failTransaction();
+            logger.error("Order processing failed", e);
+        }
+    }
+    
+    private static void processOrder(String txId) {
+        logger.info("Processing order with txId: {}", txId);
+    }
+}
+
+
+
+
+
+MuleSoft <tracking:transaction> Mapping:
+
+text
+MuleSoft XML:
+<tracking:transaction doc:name="Set Transaction Id"/>
+
+Java equivalent:
+TransactionTracker.setTransactionId("ORDER-12345");
+
+
+
+Maven Dependencies:
+
+xml
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>
+<dependency>
+    <groupId>ch.qos.logback</groupId>
+    <artifactId>logback-classic</artifactId>
+    <version>1.4.11</version>
+</dependency>
+
+
+
+
+Usage in Service Layer:
+
+java
+public void processOrder(String orderId) {
+    String txId = TransactionTracker.setTransactionId(orderId);
+    try {
+        // Business logic here
+        validateOrder(orderId);
+        saveOrder(orderId);
+        TransactionTracker.completeTransaction();
+    } catch (Exception e) {
+        TransactionTracker.failTransaction();
+        throw e;
+    }
+}

@@ -1,0 +1,36 @@
+package com.example.logger;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class LoggerApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new LoggerRoute());
+        main.run(args);
+    }
+
+    public static class LoggerRoute extends RouteBuilder {
+
+        private static final Logger LOG = LoggerFactory.getLogger(LoggerRoute.class);
+
+        @Override
+        public void configure() {
+
+            from("direct:loggerRoute")
+                .routeId("loggerRoute")
+
+                // Equivalent of <logger level="INFO" />
+                .log("INFO", "Message Body: ${body}")
+
+                // OR using SLF4J directly
+                .process(exchange -> {
+                    Object body = exchange.getIn().getBody();
+                    LOG.info("Message Body: {}", body);
+                });
+        }
+    }
+}

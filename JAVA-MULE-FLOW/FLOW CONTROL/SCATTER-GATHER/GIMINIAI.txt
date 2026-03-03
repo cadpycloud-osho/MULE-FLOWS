@@ -1,0 +1,56 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Logger;
+import java.util.stream.Collectors;
+
+public class MuleScatterGatherEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleScatterGatherEquivalent.class.getName());
+
+    public void executeScatterGather() {
+        // 1. Initial Logger
+        logger.info("Starting Scatter-Gather process...");
+
+        // We use a ThreadPool to handle the parallel execution
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+
+        try {
+            // 2. Define the Routes (Tasks)
+            // In Mule, each <route> runs in parallel
+            CompletableFuture<String> route1 = CompletableFuture.supplyAsync(() -> {
+                logger.info("Route 1: Processing data...");
+                return "Result from Route 1";
+            }, executor);
+
+            CompletableFuture<String> route2 = CompletableFuture.supplyAsync(() -> {
+                logger.info("Route 2: Fetching external info...");
+                return "Result from Route 2";
+            }, executor);
+
+            // 3. Gather (Wait for all to finish)
+            CompletableFuture<Void> combinedFuture = CompletableFuture.allOf(route1, route2);
+            
+            // Wait and aggregate results
+            combinedFuture.join(); 
+
+            List<String> results = new ArrayList<>();
+            results.add(route1.get());
+            results.add(route2.get());
+
+            // 4. Post-processing aggregated results
+            logger.info("Scatter-Gather complete. Aggregated results: " + results);
+
+        } catch (Exception e) {
+            logger.severe("Scatter-Gather failed: " + e.getMessage());
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    public static void main(String[] args) {
+        new MuleScatterGatherEquivalent().executeScatterGather();
+    }
+}

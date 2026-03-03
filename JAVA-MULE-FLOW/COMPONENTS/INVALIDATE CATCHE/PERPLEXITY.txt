@@ -1,0 +1,203 @@
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.Serializable;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+public class InvalidateCache {
+    private static final Logger logger = LoggerFactory.getLogger(InvalidateCache.class);
+    
+    private final ConcurrentHashMap<String, CacheEntry> cacheStore = new ConcurrentHashMap<>();
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final String cachingStrategyName;
+    private final ScheduledExecutorService cleanupExecutor;
+    private final long entryTtlSeconds;
+    
+    public static class CacheEntry<V> implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final V value;
+        private final long timestamp;
+        
+        public CacheEntry(V value) {
+            this.value = value;
+            this.timestamp = System.currentTimeMillis();
+        }
+        
+        public boolean isExpired(long ttlSeconds) {
+            return (System.currentTimeMillis() - timestamp) > (ttlSeconds * 1000);
+        }
+        
+        public V getValue() {
+            return value;
+        }
+    }
+    
+    public InvalidateCache(String cachingStrategyName) {
+        this(cachingStrategyName, 3600); // Default 1 hour TTL
+    }
+    
+    public InvalidateCache(String cachingStrategyName, long entryTtlSeconds) {
+        this.cachingStrategyName = cachingStrategyName;
+        this.entryTtlSeconds = entryTtlSeconds;
+        this.cleanupExecutor = Executors.newSingleThreadScheduledExecutor();
+        // Schedule periodic cleanup
+        cleanupExecutor.scheduleAtFixedRate(this::cleanupExpiredEntries, 60, 60, TimeUnit.SECONDS);
+    }
+    
+    /**
+     * MuleSoft EE <ee:invalidate-cache/> equivalent - Invalidate entire cache
+     */
+    public void invalidateCache() {
+        logger.info("Invalidating entire cache for strategy: {}", cachingStrategyName);
+        cacheStore.clear();
+        logger.info("Cache completely invalidated");
+    }
+    
+    /**
+     * Invalidate specific cache key (equivalent to <ee:invalidate-key/>)
+     */
+    public void invalidateKey(String key) {
+        if (key == null) {
+            throw new IllegalArgumentException("Cache key cannot be null");
+        }
+        boolean removed = cacheStore.remove(key) != null;
+        logger.info("Cache key '{}' {} for strategy: {}", key, removed ? "invalidated" : "not found", cachingStrategyName);
+    }
+    
+    /**
+     * Put item in cache (equivalent to Cache Scope storing)
+     */
+    public void put(String key, Object value) {
+        if (key == null) {
+            throw new IllegalArgumentException("Cache key cannot be null");
+        }
+        cacheStore.put(key, new CacheEntry<>(value));
+        logger.debug("Cache entry stored: {} for strategy: {}", key, cachingStrategyName);
+    }
+    
+    /**
+     * Get item from cache with TTL check
+     */
+    public Object get(String key) {
+        CacheEntry<?> entry = cacheStore.get(key);
+        if (entry != null && !entry.isExpired(entryTtlSeconds)) {
+            logger.debug("Cache hit for key: {} strategy: {}", key, cachingStrategyName);
+            return entry.getValue();
+        } else if (entry != null) {
+            // Expired entry cleanup
+            cacheStore.remove(key);
+        }
+        logger.debug("Cache miss for key: {} strategy: {}", key, cachingStrategyName);
+        return null;
+    }
+    
+    /**
+     * Check if key exists in cache
+     */
+    public boolean containsKey(String key) {
+        return get(key) != null;
+    }
+    
+    /**
+     * Get cache statistics
+     */
+    public CacheStats getStats() {
+        return new CacheStats(cacheStore.size(), cleanupExecutor);
+    }
+    
+    private void cleanupExpiredEntries() {
+        long startCount = cacheStore.size();
+        cacheStore.entrySet().removeIf(entry -> entry.getValue().isExpired(entryTtlSeconds));
+        long removedCount = startCount - cacheStore.size();
+        if (removedCount > 0) {
+            logger.debug("Cleaned up {} expired entries from cache", removedCount);
+        }
+    }
+    
+    public static class CacheStats {
+        private final int size;
+        private final ScheduledExecutorService executor;
+        
+        CacheStats(int size, ScheduledExecutorService executor) {
+            this.size = size;
+            this.executor = executor;
+        }
+        
+        public int getSize() { return size; }
+    }
+    
+    public void shutdown() {
+        cleanupExecutor.shutdown();
+        try {
+            if (!cleanupExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                cleanupExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            cleanupExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+    
+    // MuleSoft Usage Example
+    public static void main(String[] args) throws InterruptedException {
+        InvalidateCache cache = new InvalidateCache("myCachingStrategy", 10); // 10s TTL
+        
+        // Simulate cache population
+        cache.put("user:123", "{\"name\":\"John\", \"id\":\"123\"}");
+        cache.put("user:456", "{\"name\":\"Jane\", \"id\":\"456\"}");
+        
+        System.out.println("user:123 = " + cache.get("user:123")); // Cache hit
+        System.out.println("user:789 = " + cache.get("user:789")); // Cache miss
+        
+        // Invalidate specific key (ee:invalidate-key equivalent)
+        cache.invalidateKey("user:123");
+        System.out.println("After invalidateKey user:123 = " + cache.get("user:123")); // null
+        
+        // Invalidate entire cache (ee:invalidate-cache equivalent)
+        Thread.sleep(100);
+        cache.invalidateCache();
+        System.out.println("After invalidateCache user:456 = " + cache.get("user:456")); // null
+        
+        cache.shutdown();
+    }
+}
+
+
+
+
+
+MuleSoft EE Mapping:
+
+text
+MuleSoft XML:          <ee:invalidate-cache cachingStrategy-ref="myCachingStrategy"/>
+Java equivalent:       cache.invalidateCache();
+
+MuleSoft XML:          <ee:invalidate-key cachingStrategy-ref="myCachingStrategy" key="#[payload.id]"/>
+Java equivalent:       cache.invalidateKey(payloadId);
+
+
+
+
+Dependencies:
+
+xml
+<dependency>
+    <groupId>com.fasterxml.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>2.15.2</version>
+</dependency>
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>

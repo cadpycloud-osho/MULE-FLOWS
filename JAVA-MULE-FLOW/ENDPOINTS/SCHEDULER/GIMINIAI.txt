@@ -1,0 +1,32 @@
+import org.mule.runtime.dsl.api.component.ComponentBuilder;
+import org.mule.runtime.dsl.api.component.ConfigurationComponentBuilder;
+import static org.mule.runtime.dsl.api.component.ComponentBuilderFactory.scheduler;
+import static org.mule.runtime.dsl.api.component.ComponentBuilderFactory.fixedFrequencyStrategy;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Java representation of the Mule XML Scheduler configuration.
+ * This class demonstrates how to programmatically define a flow 
+ * triggered by a Fixed Frequency Scheduler.
+ */
+public class MuleSchedulerDefinition {
+
+    public void configureFlow(ConfigurationComponentBuilder builder) {
+        // Equivalent to your XML: <scheduler doc:name="Scheduler" ...>
+        builder.addFlow("myScheduledFlow")
+            .withSource(
+                scheduler()
+                    .withAnnotations(java.util.Collections.singletonMap("doc:name", "Scheduler"))
+                    // Equivalent to: <fixed-frequency /> 
+                    // Note: Default attributes (frequency, timeUnit) are applied if not specified
+                    .withSchedulingStrategy(
+                        fixedFrequencyStrategy()
+                            .withFrequency(1000) // Default 1000ms
+                            .withTimeUnit(TimeUnit.MILLISECONDS)
+                    )
+            )
+            .addNext(
+                // Add your processors here (e.g., logger, transform, etc.)
+            );
+    }
+}

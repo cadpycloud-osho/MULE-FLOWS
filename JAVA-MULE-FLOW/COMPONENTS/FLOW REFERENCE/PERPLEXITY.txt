@@ -1,0 +1,35 @@
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.flow.Flow;
+import org.springframework.batch.core.job.flow.FlowBuilder;
+import org.springframework.batch.core.job.flow.State;
+import org.springframework.batch.core.job.flow.support.SimpleFlow;
+import org.springframework.batch.core.job.flow.support.state.StepState;
+import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FlowReferenceProcessor {
+
+    @Autowired
+    private ReferencedFlowService referencedFlow;  // The target flow/service
+
+    // Main flow calls referenced flow via method reference
+    public Object processWithFlowReference(Object payload) {
+        System.out.println("Main flow: calling referenced flow...");
+        
+        // Mule <flow-ref name="ReferencedFlow"/> equivalent
+        return referencedFlow.execute(payload);
+    }
+}
+
+// Referenced flow/service (called by flow-ref)
+@Service("ReferencedFlowService")
+public class ReferencedFlowService {
+    
+    public Object execute(Object input) {
+        // This is the actual referenced flow logic
+        System.out.println("Referenced flow processing: " + input);
+        return "Transformed by referenced flow: " + input;
+    }
+}

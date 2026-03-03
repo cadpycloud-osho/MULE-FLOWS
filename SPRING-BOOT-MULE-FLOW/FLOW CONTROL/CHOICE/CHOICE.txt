@@ -1,0 +1,8 @@
+<choice doc:name="Choice" doc:id="968d1510-cf3e-41fd-aa47-2a75e715bf89" >
+			<when >
+				<logger level="INFO" doc:name="Logger" doc:id="fde7911e-94b7-4649-aa94-ea13b2998fc2" />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="9e9bd364-6118-4e98-b13a-55ad89e37bd3" />
+			</otherwise>
+		</choice>

@@ -1,0 +1,12 @@
+<batch:job jobName="connectorloadBatch_Job2" doc:id="864ec0bb-3e51-48ee-af6b-4681fb1973ad" >
+			<batch:process-records >
+				<batch:step name="Batch_Step2" doc:id="8a1f6368-e979-476a-a83f-94ea0a13d85a" />
+			</batch:process-records>
+		</batch:job>
+		<batch:job jobName="connectorloadBatch_Job" doc:id="c90e5b5f-0443-4856-b3a6-ffd7b6cb9497" >
+			<batch:process-records >
+				<batch:step name="Batch_Step" doc:id="a3eb90ee-cc95-423d-84fb-df13aa29d6bd" >
+					<batch:aggregator doc:name="Batch Aggregator" doc:id="47f68b8f-8468-4e36-aee0-efad9a40784f" />
+				</batch:step>
+			</batch:process-records>
+		</batch:job>

@@ -1,0 +1,65 @@
+package com.example.asyncdemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.Executor;
+
+@SpringBootApplication
+@EnableAsync
+public class AsyncDemoApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(AsyncDemoApplication.class, args);
+    }
+}
+
+@Configuration
+class AsyncConfig {
+    @Bean(name = "asyncExecutor")
+    public TaskExecutor taskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("Async-Thread-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class AsyncProcessingService {
+    public void processAsyncTask() {
+        System.out.println("Async task started on thread: " + Thread.currentThread().getName());
+        // Simulate long-running task (equivalent to MuleSoft async processing)
+        try {
+            Thread.sleep(5000); // 5 seconds processing
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        System.out.println("Async task completed on thread: " + Thread.currentThread().getName());
+    }
+}
+
+@RestController
+class AsyncController {
+    private final AsyncProcessingService asyncService;
+
+    public AsyncController(AsyncProcessingService asyncService) {
+        this.asyncService = asyncService;
+    }
+
+    @GetMapping("/async")
+    public String triggerAsync() {
+        asyncService.processAsyncTask();
+        return "Async processing triggered successfully [ID: 2a77243a-7761-4b8e-aa5e-1757875c57f0]";
+    }
+}

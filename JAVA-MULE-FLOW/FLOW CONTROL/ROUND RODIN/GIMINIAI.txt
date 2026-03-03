@@ -1,0 +1,44 @@
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
+import java.util.List;
+import java.util.Arrays;
+
+public class MuleRoundRobinEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleRoundRobinEquivalent.class.getName());
+    
+    // Static counter to persist state across different executions/calls
+    private static final AtomicInteger counter = new AtomicInteger(0);
+
+    public void executeProcess() {
+        // 1. First Logger (INFO)
+        logger.info("Executing logic before Round Robin...");
+
+        // 2. <round-robin> Logic
+        // Define your routes/processors here
+        List<Runnable> routes = Arrays.asList(
+            () -> System.out.println("Executing Route A"),
+            () -> System.out.println("Executing Route B"),
+            () -> System.out.println("Executing Route C")
+        );
+
+        // Calculate index: (Current Count) mod (Total Routes)
+        int index = Math.abs(counter.getAndIncrement() % routes.size());
+        
+        // Execute only the selected route
+        routes.get(index).run();
+
+        // 3. Second Logger (INFO)
+        logger.info("Round Robin iteration finished. Next index will be: " + (counter.get() % routes.size()));
+    }
+
+    public static void main(String[] args) {
+        MuleRoundRobinEquivalent example = new MuleRoundRobinEquivalent();
+        
+        // Simulating 5 consecutive calls to show the circular rotation
+        for (int i = 1; i <= 5; i++) {
+            System.out.println("--- Call #" + i + " ---");
+            example.executeProcess();
+        }
+    }
+}

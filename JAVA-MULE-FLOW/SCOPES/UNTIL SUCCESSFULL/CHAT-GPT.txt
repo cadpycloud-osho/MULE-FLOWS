@@ -1,0 +1,46 @@
+public class MuleUntilSuccessfulPureJava {
+
+    public static void main(String[] args) {
+
+        int maxRetries = 5;
+        int attempt = 0;
+        boolean success = false;
+
+        System.out.println("Starting Until Successful...");
+
+        while (attempt < maxRetries && !success) {
+
+            try {
+                attempt++;
+                System.out.println("Attempt: " + attempt);
+
+                performOperation();
+
+                success = true;
+                System.out.println("Operation Successful!");
+
+            } catch (Exception e) {
+
+                System.out.println("Attempt failed: " + e.getMessage());
+
+                if (attempt >= maxRetries) {
+                    throw new RuntimeException(
+                        "All retry attempts failed after " + maxRetries + " tries"
+                    );
+                }
+            }
+        }
+
+        System.out.println("Flow Completed");
+    }
+
+    private static void performOperation() {
+
+        // Simulate failure for first 3 attempts
+        if (Math.random() < 0.7) {
+            throw new RuntimeException("Simulated Failure");
+        }
+
+        System.out.println("Processing done successfully.");
+    }
+}

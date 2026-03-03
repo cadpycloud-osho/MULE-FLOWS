@@ -1,0 +1,47 @@
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public class MuleErrorPropagateEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleErrorPropagateEquivalent.class.getName());
+
+    public void startProcess() {
+        try {
+            // Calling the method that propagates the error
+            processRequest();
+        } catch (Exception e) {
+            // Because of "propagate", the caller receives the error
+            System.err.println("Caller received an error: " + e.getMessage());
+            // Final status: FAILURE (500 Internal Server Error in an API context)
+        }
+    }
+
+    public void processRequest() throws Exception {
+        try {
+            // Simulate business logic that fails
+            System.out.println("Executing business logic...");
+            throw new Exception("Data processing failed.");
+
+        } catch (Exception e) {
+            /* * This block represents <on-error-propagate>
+             */
+            
+            // 1. logException="true"
+            logger.log(Level.SEVERE, "Logged Exception: ", e);
+
+            // 2. enableNotifications="true"
+            triggerNotification(e.getMessage());
+
+            // 3. PROPAGATE: We re-throw the exception so the parent flow knows it failed
+            throw e; 
+        }
+    }
+
+    private void triggerNotification(String msg) {
+        System.out.println("NOTIFICATION SENT: " + msg);
+    }
+
+    public static void main(String[] args) {
+        new MuleErrorPropagateEquivalent().startProcess();
+    }
+}

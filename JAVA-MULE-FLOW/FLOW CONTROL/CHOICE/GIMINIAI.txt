@@ -1,0 +1,33 @@
+import java.util.logging.Logger;
+
+public class MuleChoiceEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleChoiceEquivalent.class.getName());
+
+    public void executeChoiceRouter(boolean condition) {
+        
+        // <choice>
+        if (condition) {
+            /*
+             * This block represents <when>
+             */
+            logger.info("Executed When block: Condition was met.");
+            
+        } else {
+            /*
+             * This block represents <otherwise>
+             */
+            logger.info("Executed Otherwise block: Condition was not met.");
+        }
+    }
+
+    public static void main(String[] args) {
+        MuleChoiceEquivalent example = new MuleChoiceEquivalent();
+        
+        System.out.println("--- Testing When ---");
+        example.executeChoiceRouter(true);
+        
+        System.out.println("\n--- Testing Otherwise ---");
+        example.executeChoiceRouter(false);
+    }
+}

@@ -1,0 +1,116 @@
+package com.example.batch;
+
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.*;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Configuration
+@EnableBatchProcessing
+public class ConnectorLoadBatchJobsConfig {
+
+    @Autowired
+    private JobBuilderFactory jobBuilderFactory;
+
+    @Autowired
+    private StepBuilderFactory stepBuilderFactory;
+
+    // =====================================================
+    // JOB 1 : connectorloadBatch_Job2 (NO Aggregator)
+    // =====================================================
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return jobBuilderFactory.get("connectorloadBatch_Job2")
+                .start(batchStep2())
+                .build();
+    }
+
+    @Bean
+    public Step batchStep2() {
+        return stepBuilderFactory.get("Batch_Step2")
+                .<String, String>chunk(5)
+                .reader(simpleReader())
+                .processor(simpleProcessor())
+                .writer(simpleWriter())
+                .build();
+    }
+
+    @Bean
+    public ItemReader<String> simpleReader() {
+        List<String> data = Arrays.asList("job2_record1", "job2_record2", "job2_record3");
+        return new ListItemReader<>(data);
+    }
+
+    @Bean
+    public ItemProcessor<String, String> simpleProcessor() {
+        return item -> "Processed_" + item;
+    }
+
+    @Bean
+    public ItemWriter<String> simpleWriter() {
+        return items -> items.forEach(item ->
+                System.out.println("Job2 Output: " + item)
+        );
+    }
+
+
+    // =====================================================
+    // JOB 2 : connectorloadBatch_Job (WITH Aggregator)
+    // =====================================================
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return jobBuilderFactory.get("connectorloadBatch_Job")
+                .start(batchStep())
+                .build();
+    }
+
+    @Bean
+    public Step batchStep() {
+        return stepBuilderFactory.get("Batch_Step")
+                .<String, String>chunk(5)
+                .reader(aggregatorReader())
+                .processor(aggregatorProcessor())
+                .writer(aggregatorWriter())
+                .build();
+    }
+
+    @Bean
+    public ItemReader<String> aggregatorReader() {
+        List<String> data = Arrays.asList(
+                "record1",
+                "record2",
+                "record3",
+                "record4",
+                "record5"
+        );
+        return new ListItemReader<>(data);
+    }
+
+    @Bean
+    public ItemProcessor<String, String> aggregatorProcessor() {
+        return item -> item.toUpperCase();
+    }
+
+    // Equivalent to Mule Batch Aggregator
+    @Bean
+    public ItemWriter<String> aggregatorWriter() {
+        return items -> {
+            String aggregatedResult = items.stream()
+                    .collect(Collectors.joining(","));
+
+            System.out.println("Aggregated Output: " + aggregatedResult);
+        };
+    }
+}

@@ -1,0 +1,49 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+import java.util.Arrays;
+import java.util.List;
+
+@Component
+public class ForEachRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <foreach>
+        from("direct:forEach")
+            .routeId("For_Each")
+            .log("Before foreach [doc:id=353c4823-8747-4f5a-bfb9-d15c18f59446]")
+            .split(body())
+                .parallelProcessing()  // Optional: process items concurrently
+                .streaming()           // Process large collections efficiently
+                .process(forEachItemProcessor())
+                .to("direct:forEachTarget")
+            .end()
+            .log("ForEach completed: ${body}");
+
+        // ForEach target processing
+        from("direct:forEachTarget")
+            .routeId("ForEach_Target")
+            .log("Processing foreach item: ${body}")
+            .setBody(simple("${body} processed"))
+            .process(forEachCompleteProcessor());
+    }
+
+    private org.apache.camel.Processor forEachItemProcessor() {
+        return exchange -> {
+            Object item = exchange.getIn().getBody();
+            exchange.getMessage().setHeader("foreachItem", item);
+            exchange.getMessage().setHeader("doc.id", "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        };
+    }
+
+    private org.apache.camel.Processor forEachCompleteProcessor() {
+        return exchange -> {
+            String item = exchange.getIn().getBody(String.class);
+            exchange.getIn().setBody(item);
+        };
+    }
+}

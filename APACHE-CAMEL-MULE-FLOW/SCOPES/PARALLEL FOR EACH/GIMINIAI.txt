@@ -1,0 +1,136 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class MuleToCamelUnifiedSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. GLOBAL ERROR HANDLER ---
+        onException(Exception.class)
+            .handled(false)
+            .log(LoggingLevel.ERROR, "Error: ${exception.message}");
+
+
+        // --- 2. PARALLEL FOR EACH (PARALLEL SPLITTER) MAPPING ---
+        // Mimics <parallel-foreach doc:id="bf83a42a-a4e7-488f-b515-05734c971fec" />
+        from("direct:parallelForEachLogic")
+            .routeId("Parallel_For_Each_Route")
+            .log("Starting Parallel For Each processing...")
+            // parallelProcessing() enables concurrent execution across the collection
+            .split(body()).parallelProcessing()
+                .log("Processing item concurrently: ${body}")
+                .to("direct:processItemConcurrently")
+            .end() 
+            .log("Parallel processing complete.");
+
+
+        // --- 3. FOR EACH (SEQUENTIAL SPLITTER) ---
+        from("direct:forEachLogic")
+            .split(body())
+                .to("direct:processItem")
+            .end();
+
+
+        // --- 4. FLOW DEFINITION: connectorloadFlow2 ---
+        from("direct:connectorloadFlow2")
+            .routeId("connectorloadFlow2")
+            .log("Executing flow 2 logic...");
+
+
+        // --- 5. CACHE SCOPE ---
+        from("direct:cacheLogic")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_GET))
+            .to("caffeine-cache://myBusinessCache")
+            .choice()
+                .when(body().isNull())
+                    .to("direct:computeValue")
+                    .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_PUT))
+                    .to("caffeine-cache://myBusinessCache")
+            .end();
+
+
+        // --- 6. ASYNC & SCATTER-GATHER ---
+        from("direct:asyncLogic")
+            .wireTap("direct:processInBackground");
+
+        from("direct:scatterGatherLogic")
+            .multicast(new GatherResponsesStrategy()).parallelProcessing()
+                .to("direct:routeA", "direct:routeB")
+            .end();
+
+
+        // --- 7. CORE COMPONENTS ---
+        from("timer:batchTrigger?period=60000").to("direct:mainFlow");
+
+        interceptFrom()
+            .process(exchange -> {
+                String txId = exchange.getIn().getHeader("X-Transaction-ID", String.class);
+                if (txId == null) txId = UUID.randomUUID().toString();
+                exchange.setProperty("transactionId", txId);
+            });
+
+
+        // --- 8. MAIN FLOW LOGIC ---
+        from("direct:mainFlow")
+            .to("direct:parallelForEachLogic")
+            .to("direct:targetSubFlow");
+
+        from("direct:processItemConcurrently")
+            .log("Thread ${threadName} is handling item: ${body}");
+
+
+        // --- 9. BATCH & AGGREGATION ---
+        from("direct:connectorloadBatch_Job")
+            .split(body()).to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+    }
+
+    // --- AGGREGATION STRATEGIES ---
+    public static class GatherResponsesStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            if (oldExchange == null) return newExchange;
+            String oldBody = oldExchange.getIn().getBody(String.class);
+            String newBody = newExchange.getIn().getBody(String.class);
+            oldExchange.getIn().setBody(oldBody + " + " + newBody);
+            return oldExchange;
+        }
+    }
+
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

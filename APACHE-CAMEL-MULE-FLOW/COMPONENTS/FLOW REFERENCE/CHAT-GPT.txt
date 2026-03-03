@@ -1,0 +1,35 @@
+package com.example.flowref;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class FlowReferenceApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new FlowReferenceRoute());
+        main.run(args);
+    }
+
+    public static class FlowReferenceRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Main Route (Equivalent to Mule Flow calling flow-ref)
+            from("direct:mainFlow")
+                .routeId("mainFlow")
+                .log("Before Flow Reference")
+                .to("direct:referencedFlow")   // Equivalent of <flow-ref>
+                .log("After Flow Reference");
+
+            // Referenced Flow
+            from("direct:referencedFlow")
+                .routeId("referencedFlow")
+                .process(exchange -> {
+                    Object body = exchange.getIn().getBody();
+                    // Processing logic inside referenced flow
+                });
+        }
+    }
+}

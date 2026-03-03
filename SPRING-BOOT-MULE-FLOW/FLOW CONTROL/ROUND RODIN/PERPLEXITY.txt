@@ -1,0 +1,55 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+@SpringBootApplication
+public class RoundRobinApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(RoundRobinApp.class, args);
+	}
+}
+
+@RestController
+class RoundRobinController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(RoundRobinController.class);
+
+	// Candidates: simulate multiple endpoints / services
+	private final String[] endpoints = {
+		"SERVICE_A", "SERVICE_B", "SERVICE_C"
+	};
+
+	// Atomic counter to mimic round‑robin order
+	private final AtomicInteger counter = new AtomicInteger(0);
+
+	@GetMapping("/round-robin")
+	public String roundRobinFlow() {
+		// First <logger level="INFO">
+		log.info("Before round-robin (like Mule <logger>)");
+
+		// This mimics <round-robin>
+		int index = counter.getAndIncrement() % endpoints.length;
+		String target = endpoints[index];
+		String result = callService(target);
+
+		// Second <logger level="INFO">
+		log.info("After round-robin (like Mule <logger>), used target: {}", target);
+
+		return "Used target: " + target + " -> result: " + result;
+	}
+
+	private String callService(String endpoint) {
+		log.info("Calling endpoint: {}", endpoint);
+		// In real code, call HTTP, queue, DB, etc. for this endpoint
+		return "RESPONSE_FROM_" + endpoint;
+	}
+}

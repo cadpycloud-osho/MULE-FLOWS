@@ -1,0 +1,115 @@
+import io.micrometer.core.instrument.Metrics;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Configuration
+public class CompleteMuleToSpringBatchConfig {
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private BusinessService businessService;
+
+    @Autowired
+    private IdempotentService idempotentService;
+
+    // ========================================================================
+    // IDEMPOTENT VALIDATOR (Replaces <idempotent-message-validator>)
+    // ========================================================================
+    @Service
+    public static class IdempotentService {
+        // In production, use Redis or a Database table to persist these IDs
+        private final Set<String> processedMessageIds = ConcurrentHashMap.newKeySet();
+
+        public boolean isDuplicate(String id) {
+            return !processedMessageIds.add(id); // Returns true if ID already exists
+        }
+    }
+
+    // ========================================================================
+    // FLOW REFERENCE TARGET
+    // ========================================================================
+    @Service
+    public static class BusinessService {
+        public String processLogic(String data) {
+            return "FinalOutput_" + data;
+        }
+    }
+
+    // ========================================================================
+    // JOB: connectorloadBatch_Job (Consolidated logic)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(mainBatchStep())
+                .build();
+    }
+
+    @Bean
+    public Step mainBatchStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager) // Aggregator Logic
+                .reader(new ListItemReader<>(Arrays.asList("MSG_001", "MSG_002", "MSG_001"))) // Note the duplicate
+                .processor(compositeProcessor())
+                .writer(chunk -> {
+                    System.out.println("Writing Unique Aggregated Chunk: " + chunk.getItems());
+                    Metrics.counter("batch.event", "status", "COMPLETED").increment();
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, String> compositeProcessor() {
+        return item -> {
+            // 1. Idempotent Validator
+            if (idempotentService.isDuplicate(item)) {
+                System.out.println("Skipping duplicate message: " + item);
+                return null; // Returning null tells Spring Batch to skip this item
+            }
+
+            // 2. Dynamic Evaluate (Simple SpEL example)
+            String evaluated = new SpelExpressionParser().parseExpression("toUpperCase()").getValue(item, String.class);
+
+            // 3. Flow Reference
+            return businessService.processLogic(evaluated);
+        };
+    }
+
+    // ========================================================================
+    // ADDITIONAL JOBS (Job1 & Job2 from your previous snippets)
+    // ========================================================================
+    @Bean
+    public Job batchJob1() {
+        return new JobBuilder("Batch_Job1", jobRepository)
+                .start(new StepBuilder("Step1", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J1"))).writer(c -> {}).build()).build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(new StepBuilder("Step2", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J2"))).writer(c -> {}).build()).build();
+    }
+}

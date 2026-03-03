@@ -1,0 +1,132 @@
+import org.mule.runtime.api.metadata.TypedValue;
+import org.mule.runtime.batch.api.BatchManager;
+import org.mule.runtime.batch.api.JobInstance;
+import org.mule.runtime.batch.api.definition.BatchJobDefinition;
+import org.mule.runtime.batch.api.definition.BatchStepDefinition;
+import org.mule.runtime.api.notification.NotificationService;
+import org.mule.runtime.api.el.ExpressionManager;
+import org.mule.runtime.core.api.construct.FlowProcessingService; // For Flow Reference
+import org.mule.runtime.api.message.Message;
+import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Consolidated Java implementation for:
+ * 1. Batch_Job (Step1)
+ * 2. connectorloadBatch_Job2
+ * 3. connectorloadBatch_Job (with Aggregator)
+ * 4. Custom Business Event Tracking
+ * 5. Dynamic Evaluate (ee:dynamic-evaluate)
+ * 6. Flow Reference (flow-ref)
+ */
+public class FullMuleBatchConverter {
+
+    private final BatchManager batchManager;
+    private final NotificationService notificationService;
+    private final ExpressionManager expressionManager;
+    private final FlowProcessingService flowProcessingService;
+
+    public FullMuleBatchConverter(BatchManager batchManager, 
+                                  NotificationService notificationService, 
+                                  ExpressionManager expressionManager,
+                                  FlowProcessingService flowProcessingService) {
+        this.batchManager = batchManager;
+        this.notificationService = notificationService;
+        this.expressionManager = expressionManager;
+        this.flowProcessingService = flowProcessingService;
+    }
+
+    /**
+     * Job 1: Processes Batch_Step1
+     */
+    public void executeJob1(List<Object> payload) {
+        BatchStepDefinition step1 = BatchStepDefinition.builder("Batch_Step1")
+            .withProcessCallback(item -> {
+                trackBusinessEvent("Step1_Processed", "RecordID", item.getId());
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job1 = BatchJobDefinition.builder("Batch_Job_1")
+            .withSteps(Collections.singletonList(step1))
+            .build();
+
+        runJob(job1, payload);
+    }
+
+    /**
+     * Job 2: connectorloadBatch_Job2
+     */
+    public void executeJob2(List<Object> payload) {
+        BatchStepDefinition step2 = BatchStepDefinition.builder("Batch_Step2")
+            .withProcessCallback(item -> item)
+            .build();
+
+        BatchJobDefinition job2 = BatchJobDefinition.builder("connectorloadBatch_Job2")
+            .withSteps(Collections.singletonList(step2))
+            .build();
+
+        runJob(job2, payload);
+    }
+
+    /**
+     * Job 3: connectorloadBatch_Job 
+     * Includes Flow-Ref, Dynamic-Evaluate, and Aggregator
+     */
+    public void executeConnectorLoadJob(List<Object> payload, String dynamicScript, String targetFlowName) {
+        BatchStepDefinition step = BatchStepDefinition.builder("Batch_Step")
+            .withProcessCallback(item -> {
+                // 1. Dynamic Evaluate logic
+                Object evaluatedResult = evaluateScript(dynamicScript, item.getPayload().getValue());
+                
+                // 2. Flow Reference logic (flow-ref)
+                // Calls the external flow using the current processed result
+                Message flowResult = callFlow(targetFlowName, evaluatedResult);
+                
+                // Update item with result from the flow reference
+                item.setPayload(new TypedValue<>(flowResult.getPayload().getValue(), Object.class));
+                return item;
+            })
+            .withAggregator(records -> {
+                trackBusinessEvent("Batch_Aggregated", "BlockSize", String.valueOf(records.size()));
+                System.out.println("Processing bulk block of " + records.size() + " records");
+            })
+            .build();
+
+        BatchJobDefinition job = BatchJobDefinition.builder("connectorloadBatch_Job")
+            .withSteps(Collections.singletonList(step))
+            .build();
+
+        runJob(job, payload);
+    }
+
+    /**
+     * Equivalent to <flow-ref />
+     */
+    private Message callFlow(String flowName, Object payload) {
+        return flowProcessingService.getDefaultProcessor(flowName)
+                .process(Message.builder().payload(payload).build());
+    }
+
+    /**
+     * Equivalent to <ee:dynamic-evaluate />
+     */
+    private Object evaluateScript(String script, Object contextPayload) {
+        try {
+            return expressionManager.evaluate(script, TypedValue.of(contextPayload)).getValue();
+        } catch (Exception e) {
+            return contextPayload;
+        }
+    }
+
+    private void trackBusinessEvent(String eventName, String key, String value) {
+        System.out.println("EVENT: " + eventName + " | " + key + ": " + value);
+    }
+
+    private void runJob(BatchJobDefinition definition, List<Object> payload) {
+        JobInstance instance = batchManager.createJobInstance(definition);
+        instance.process(new TypedValue<>(payload, List.class));
+    }
+}

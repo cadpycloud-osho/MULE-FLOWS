@@ -1,0 +1,83 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class CacheApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(CacheApplication.class, args);
+    }
+}
+
+// 1. Configuration to enable Caching (Equivalent to a Cache Strategy in Mule)
+@Configuration
+@EnableCaching
+class CacheConfig {
+    @Bean
+    public ConcurrentMapCacheManager cacheManager() {
+        // This is a simple in-memory cache provider. 
+        // For production, you'd likely use Redis or Caffeine.
+        return new ConcurrentMapCacheManager("customerCache");
+    }
+}
+
+// 2. Service layer where the caching logic resides
+@Service
+class CustomerService {
+
+    // Equivalent to <ee:cache>. 
+    // The 'key' determines what makes the request unique (like a Caching Strategy Key).
+    @Cacheable(value = "customerCache", key = "#customerId")
+    public String getCustomerData(String customerId) {
+        simulateSlowService(); 
+        return "Data for Customer: " + customerId + " (Generated at " + System.currentTimeMillis() + ")";
+    }
+
+    // Equivalent to clearing a cache or an Object Store
+    @CacheEvict(value = "customerCache", allEntries = true)
+    public void clearCache() {
+        System.out.println("Cache cleared!");
+    }
+
+    private void simulateSlowService() {
+        try {
+            Thread.sleep(3000); // Only happens on the first call or after cache expires
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}
+
+// 3. Controller to demonstrate the behavior
+@RestController
+class CacheController {
+    private final CustomerService customerService;
+
+    public CacheController(CustomerService customerService) {
+        this.customerService = customerService;
+    }
+
+    @GetMapping("/data")
+    public String getData(@RequestParam String id) {
+        long start = System.currentTimeMillis();
+        String result = customerService.getCustomerData(id);
+        long end = System.currentTimeMillis();
+        
+        return result + " | Response time: " + (end - start) + "ms";
+    }
+
+    @GetMapping("/clear")
+    public String clear() {
+        customerService.clearCache();
+        return "Cache Evicted";
+    }
+}

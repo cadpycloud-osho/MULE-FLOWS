@@ -1,0 +1,31 @@
+package com.example.loggerdemo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class LoggerApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(LoggerApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(LoggerApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        logger.trace("This is TRACE level log");
+        logger.debug("This is DEBUG level log");
+        logger.info("This is INFO level log");
+        logger.warn("This is WARN level log");
+        logger.error("This is ERROR level log");
+
+        String orderId = "ORD-1001";
+        logger.info("Processing order {}", orderId);
+    }
+}

@@ -1,0 +1,56 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithChoice implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithChoice.class);
+    private int counter = 0;
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithChoice(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with Choice Router started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        
+        // Equivalent to MuleSoft <choice> router
+        choiceRouter();
+        
+        LOGGER.debug("Choice routing completed at: {}", LocalDateTime.now());
+    }
+    
+    // Direct equivalent to <choice><when/><otherwise/></choice>
+    private void choiceRouter() {
+        boolean condition = evaluateCondition(); // Your Mule expression equivalent
+        
+        if (condition) {
+            // <when> branch - equivalent to first logger
+            LOGGER.info("WHEN branch executed - Condition TRUE (counter={})", counter);
+        } else {
+            // <otherwise> branch - equivalent to second logger
+            LOGGER.info("OTHERWISE branch executed - Condition FALSE (counter={})", counter);
+        }
+    }
+    
+    // Simulate Mule expression evaluation (#[payload != null] etc.)
+    private boolean evaluateCondition() {
+        // Example conditions: payload validation, counter check, external API response
+        return counter % 3 == 0; // 33% true rate for demo
+        // Or: return payload != null && payload.contains("success");
+    }
+}

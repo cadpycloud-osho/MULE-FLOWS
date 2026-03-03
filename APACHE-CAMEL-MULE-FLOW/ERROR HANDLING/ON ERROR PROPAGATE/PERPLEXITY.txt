@@ -1,0 +1,55 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class OnErrorPropagateRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <on-error-propagate enableNotifications="true" logException="true">
+        onException(Exception.class)
+            .handled(false)  // Propagate error (on-error-propagate equivalent)
+            .log("ERROR [doc:id=d091661e-158c-497c-bd02-004cc8d85d9e]: ${exception.message}")
+            .logStackTrace(true)  // logException="true"
+            .setHeader("errorOccurred", constant(true))
+            .setHeader("notificationEnabled", constant(true))
+            .process(errorNotificationProcessor())
+            // Error propagates - route FAILS (MuleSoft behavior)
+            ;
+        
+        // Main route demonstrating error propagation
+        from("direct:mainRoute")
+            .routeId("Main_Route_With_OnErrorPropagate")
+            .log("Step 1: Processing ${body}")
+            .process(step1Processor())  // Will throw exception
+            .log("Step 2: This WON'T execute - route fails")
+            .process(step2Processor())
+            .log("Step 3: Route completion - WON'T reach here");
+    }
+
+    private org.apache.camel.Processor step1Processor() {
+        return exchange -> {
+            throw new RuntimeException("Simulated business error in Step 1");
+        };
+    }
+
+    private org.apache.camel.Processor step2Processor() {
+        return exchange -> {
+            exchange.getIn().setBody("Step 2 would process here");
+        };
+    }
+
+    private org.apache.camel.Processor errorNotificationProcessor() {
+        return exchange -> {
+            Exception ex = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+            exchange.getMessage().setHeader("errorMessage", ex.getMessage());
+            exchange.getMessage().setHeader("doc.id", "d091661e-158c-497c-bd02-004cc8d85d9e");
+            // Notification logic (enableNotifications="true")
+            System.err.println("NOTIFICATION: Error propagated - " + ex.getMessage());
+        };
+    }
+}

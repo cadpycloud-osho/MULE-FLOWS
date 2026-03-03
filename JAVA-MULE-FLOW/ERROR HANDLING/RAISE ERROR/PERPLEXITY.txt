@@ -1,0 +1,56 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithRaiseError implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithRaiseError.class);
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithRaiseError(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with Raise Error started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        try {
+            // Normal processing logic
+            processPayload();
+            LOGGER.info("Processing succeeded at: {}", LocalDateTime.now());
+            
+            // Explicitly raise error (equivalent to <raise-error/>)
+            raiseError("BUSINESS.VALIDATION", "Custom business rule violation detected");
+            
+        } catch (Exception e) {
+            // This catch handles the raised error (works with previous error handlers)
+            LOGGER.error("Caught raised error at {}: {}", LocalDateTime.now(), e.getMessage(), e);
+        }
+    }
+    
+    private void processPayload() {
+        LOGGER.debug("Payload processed successfully");
+        // Add your business logic here
+    }
+    
+    // Direct equivalent to MuleSoft <raise-error/>
+    private void raiseError(String errorType, String errorMessage) {
+        // MuleSoft style: errorType like "CONNECTIVITY", "VALIDATION", "EXPRESSION"
+        String fullErrorMsg = String.format("[%s] %s", errorType, errorMessage);
+        LOGGER.warn("RAISING ERROR: {}", fullErrorMsg);
+        
+        // Throw exception to trigger error handling chain
+        throw new RuntimeException(fullErrorMsg);
+    }
+}

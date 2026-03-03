@@ -1,0 +1,22 @@
+import org.mule.runtime.dsl.api.component.ConfigurationComponentBuilder;
+import org.mule.runtime.dsl.api.component.ErrorHandlerBuilder;
+import static org.mule.runtime.dsl.api.component.ComponentBuilderFactory.errorHandler;
+
+/**
+ * Java representation of the Mule XML Error Handler configuration.
+ */
+public class MuleErrorHandlerDefinition {
+
+    public void configureErrorHandler(ConfigurationComponentBuilder builder) {
+        // Equivalent to: <error-handler name="connectorloadError_Handler" doc:id="768c3d4d-8484-459b-b939-f7d0b49af44e" />
+        
+        ErrorHandlerBuilder errorHandler = errorHandler()
+            .withName("connectorloadError_Handler")
+            .withAnnotation("doc:id", "768c3d4d-8484-459b-b939-f7d0b49af44e");
+
+        // Note: You would typically chain .withOnErrorContinue() 
+        // or .withOnErrorPropagate() here to add logic.
+
+        builder.addGlobalErrorHandler(errorHandler);
+    }
+}

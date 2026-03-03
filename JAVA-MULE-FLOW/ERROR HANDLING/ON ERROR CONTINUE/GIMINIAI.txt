@@ -1,0 +1,41 @@
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public class MuleErrorHandlerEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleErrorHandlerEquivalent.class.getName());
+
+    public void processRequest() {
+        try {
+            // This represents your main Mule Flow logic
+            System.out.println("Executing business logic...");
+            throw new RuntimeException("Something went wrong!"); 
+
+        } catch (Exception e) {
+            /* * This block represents <on-error-continue>
+             */
+            
+            // 1. logException="true"
+            logger.log(Level.SEVERE, "Error occurred during processing", e);
+
+            // 2. enableNotifications="true" 
+            // (In Mule, this usually sends data to an alert/JMX agent)
+            sendNotification(e.getMessage());
+
+            // 3. Since this is "On Error Continue", we do NOT re-throw the exception.
+            // We handle it and let the thread continue.
+            System.out.println("Error handled. Continuing execution with a success state...");
+        }
+
+        // Execution continues here after the catch block
+        System.out.println("Flow finished successfully (Status: Success).");
+    }
+
+    private void sendNotification(String message) {
+        System.out.println("NOTIFICATION: " + message);
+    }
+
+    public static void main(String[] args) {
+        new MuleErrorHandlerEquivalent().processRequest();
+    }
+}

@@ -1,0 +1,90 @@
+package com.example.batchdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@SpringBootApplication
+public class ConnectorLoadBatchApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadBatchApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("Starting connectorloadBatch_Job...");
+
+        // Simulated input records
+        List<Record> records = generateRecords();
+
+        // === Batch Step Processing ===
+        List<Record> processedRecords = records.stream()
+                .map(this::processRecord)
+                .collect(Collectors.toList());
+
+        // === Batch Aggregator Logic ===
+        Map<String, List<Record>> aggregatedData = processedRecords.stream()
+                .collect(Collectors.groupingBy(Record::getCategory));
+
+        // Print aggregated result
+        aggregatedData.forEach((category, recordList) -> {
+            System.out.println("Category: " + category);
+            recordList.forEach(r ->
+                    System.out.println("   ID: " + r.getId() + " Value: " + r.getValue()));
+        });
+
+        System.out.println("connectorloadBatch_Job completed.");
+    }
+
+    // Simulate record generation
+    private List<Record> generateRecords() {
+        return Arrays.asList(
+                new Record(1, "A", 100),
+                new Record(2, "A", 200),
+                new Record(3, "B", 300),
+                new Record(4, "B", 400),
+                new Record(5, "C", 500)
+        );
+    }
+
+    // Simulate processing step
+    private Record processRecord(Record record) {
+        // Example processing logic
+        record.setValue(record.getValue() + 10);
+        return record;
+    }
+
+    // Record Model
+    static class Record {
+        private int id;
+        private String category;
+        private int value;
+
+        public Record(int id, String category, int value) {
+            this.id = id;
+            this.category = category;
+            this.value = value;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public String getCategory() {
+            return category;
+        }
+
+        public int getValue() {
+            return value;
+        }
+
+        public void setValue(int value) {
+            this.value = value;
+        }
+    }
+}

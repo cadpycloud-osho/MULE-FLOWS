@@ -1,0 +1,145 @@
+import io.micrometer.core.instrument.Metrics;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.batch.core.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+
+@Configuration
+@EnableCaching
+@EnableScheduling
+public class ConsolidatedMuleToSpringBootBatchConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(ConsolidatedMuleToSpringBootBatchConfig.class);
+
+    @Autowired private JobLauncher jobLauncher;
+    @Autowired private JobRepository jobRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private BusinessService businessService;
+    @Autowired private IdempotentService idempotentService;
+
+    // Maintain state for Round Robin
+    private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
+
+    // ========================================================================
+    // SCATTER-GATHER LOGIC (Replaces <scatter-gather>)
+    // ========================================================================
+    private Map<String, Object> performScatterGather(String input) {
+        log.info("Scatter-Gather: Starting parallel routes for {}", input);
+
+        // Define parallel tasks (Routes)
+        CompletableFuture<String> routeA = CompletableFuture.supplyAsync(() -> businessService.callServiceA(input));
+        CompletableFuture<String> routeB = CompletableFuture.supplyAsync(() -> businessService.callServiceB(input));
+
+        // Gather: Wait for all to complete and collect results
+        return CompletableFuture.allOf(routeA, routeB)
+                .thenApply(v -> {
+                    Map<String, Object> results = new HashMap<>();
+                    results.put("routeA", routeA.join());
+                    results.put("routeB", routeB.join());
+                    return results;
+                }).join();
+    }
+
+    // ========================================================================
+    // ROUND-ROBIN LOGIC
+    // ========================================================================
+    private String performRoundRobin(String input) {
+        List<String> nodes = Arrays.asList("Server-1", "Server-2");
+        int index = Math.abs(roundRobinIndex.getAndIncrement() % nodes.size());
+        return nodes.get(index);
+    }
+
+    // ========================================================================
+    // BATCH JOB & SCHEDULER
+    // ========================================================================
+    @Scheduled(fixedRate = 60000)
+    public void triggerJob() throws Exception {
+        jobLauncher.run(connectorloadBatchJob(), new JobParametersBuilder()
+                .addString("executionId", UUID.randomUUID().toString()).toJobParameters());
+    }
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository).start(mainStep()).build();
+    }
+
+    @Bean
+    public Step mainStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, Map<String, Object>>chunk(10, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("MSG_1", "MSG_2")))
+                .processor(itemProcessor())
+                .writer(chunk -> chunk.forEach(item -> log.info("Final Result: {}", item)))
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, Map<String, Object>> itemProcessor() {
+        return item -> {
+            log.info("Logger: Entering Processor for {}", item);
+
+            // 1. Idempotency Check
+            if (idempotentService.isDuplicate(item)) return null;
+
+            // 2. Round Robin
+            String targetNode = performRoundRobin(item);
+
+            // 3. Scatter-Gather
+            Map<String, Object> gatheredData = performScatterGather(item);
+
+            // 4. Transformation (Output Java Map)
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("originalId", item);
+            payload.put("assignedNode", targetNode);
+            payload.put("aggregatedResults", gatheredData);
+            
+            log.info("Logger: Processing Complete for {}", item);
+            return payload;
+        };
+    }
+
+    // ========================================================================
+    // SERVICES
+    // ========================================================================
+    @Service
+    public static class BusinessService {
+        public String callServiceA(String data) { 
+            log.info("Route A Logger: Processing...");
+            return "ResultA_" + data; 
+        }
+        public String callServiceB(String data) { 
+            log.info("Route B Logger: Processing...");
+            return "ResultB_" + data; 
+        }
+    }
+
+    @Service
+    public static class IdempotentService {
+        private final Set<String> ids = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !ids.add(id); }
+    }
+
+    @Bean public Job batchJob1() { return new JobBuilder("Batch_Job1", jobRepository).start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J1"))).writer(c -> {}).build()).build(); }
+    @Bean public Job connectorloadBatchJob2() { return new JobBuilder("connectorloadBatch_Job2", jobRepository).start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J2"))).writer(c -> {}).build()).build(); }
+}

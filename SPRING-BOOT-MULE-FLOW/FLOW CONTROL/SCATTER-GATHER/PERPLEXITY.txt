@@ -1,0 +1,64 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@SpringBootApplication
+public class ScatterGatherApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(ScatterGatherApp.class, args);
+	}
+}
+
+@RestController
+class ScatterGatherController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(ScatterGatherController.class);
+
+	// Simple thread pool for parallel execution (like scatter-gather routes)
+	private final ExecutorService executor =
+		Executors.newFixedThreadPool(2);
+
+	@GetMapping("/scatter-gather")
+	public String scatterGatherFlow() throws Exception {
+		log.info("Before scatter-gather (like first <logger>)");
+
+		// Mimics scatter-gather:
+		// Each route runs independently / in parallel
+		CompletableFuture<String> route1 =
+			CompletableFuture.supplyAsync(() -> {
+				log.info("Scatter-Gather route 1: executing (like <route><logger></logger>)");
+				try { Thread.sleep(1000); }
+				catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+				return "Result-1";
+			}, executor);
+
+		CompletableFuture<String> route2 =
+			CompletableFuture.supplyAsync(() -> {
+				log.info("Scatter-Gather route 2: executing (like another route)");
+				try { Thread.sleep(800); }
+				catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+				return "Result-2";
+			}, executor);
+
+		// Wait for all routes (scatter-gather semantics)
+		CompletableFuture<Void> allDone =
+			CompletableFuture.allOf(route1, route2);
+
+		allDone.get(); // block until all routes finish
+
+		log.info("After scatter-gather (like second <logger>)");
+
+		return "Scatter-Gather completed: " + route1.get() + ", " + route2.get();
+	}
+}

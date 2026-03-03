@@ -1,0 +1,107 @@
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class SchedulerWithCache implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithCache.class);
+    private int counter = 0;
+    
+    // EE:cache equivalent - Thread-safe in-memory cache with TTL
+    private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService cacheCleaner = Executors.newScheduledThreadPool(1);
+    
+    // Cache configuration (matching Mule EE defaults)
+    private static final long TTL_SECONDS = 30;
+    
+    public static void main(String[] args) {
+        SchedulerWithCache app = new SchedulerWithCache();
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(app, 0, 1, TimeUnit.SECONDS);
+        
+        // Cache cleanup every 10 seconds
+        app.cacheCleaner.scheduleAtFixedRate(app::cleanupExpiredCache, 10, 10, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with EE:cache started (TTL={}s)", TTL_SECONDS);
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            scheduler.shutdown();
+            app.cacheCleaner.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        
+        // Simulate expensive operation key (e.g., userId, payload hash)
+        String cacheKey = "user-" + (counter % 5);
+        
+        // <ee:cache> behavior - check cache first
+        String result = getFromCache(cacheKey);
+        
+        if (result == null) {
+            // Cache MISS - execute expensive operation
+            LOGGER.info("CACHE MISS: Computing expensive operation for key={}", cacheKey);
+            result = computeExpensiveOperation(cacheKey);
+            
+            // Cache HIT - store result with TTL
+            putInCache(cacheKey, result);
+        } else {
+            LOGGER.info("CACHE HIT: Retrieved from cache for key={}", cacheKey);
+        }
+        
+        LOGGER.info("Processing complete at {} (result={})", LocalDateTime.now(), result);
+    }
+    
+    // Equivalent to Mule EE:cache lookup
+    private String getFromCache(String key) {
+        CacheEntry entry = cache.get(key);
+        if (entry == null || isExpired(entry)) {
+            return null;
+        }
+        return entry.value;
+    }
+    
+    // Equivalent to Mule EE:cache store
+    private void putInCache(String key, String value) {
+        cache.put(key, new CacheEntry(value, System.currentTimeMillis()));
+        LOGGER.debug("CACHE STORE: key={} (TTL={}s)", key, TTL_SECONDS);
+    }
+    
+    private boolean isExpired(CacheEntry entry) {
+        return (System.currentTimeMillis() - entry.timestamp) > (TTL_SECONDS * 1000);
+    }
+    
+    private void cleanupExpiredCache() {
+        cache.entrySet().removeIf(entry -> isExpired(entry.getValue()));
+    }
+    
+    // Simulate expensive operation (DB query, API call, DataWeave transform)
+    private String computeExpensiveOperation(String key) {
+        try {
+            Thread.sleep(100); // Simulate 100ms expensive work
+            return String.format("Result-%s-%s", key, LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "ERROR";
+        }
+    }
+    
+    // Cache entry with TTL (MuleSoft EE equivalent)
+    private static class CacheEntry {
+        final String value;
+        final long timestamp;
+        
+        CacheEntry(String value, long timestamp) {
+            this.value = value;
+            this.timestamp = timestamp;
+        }
+    }
+}

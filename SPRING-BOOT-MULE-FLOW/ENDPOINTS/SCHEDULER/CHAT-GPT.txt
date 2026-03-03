@@ -1,0 +1,29 @@
+package com.example.schedulerdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.time.LocalDateTime;
+
+@SpringBootApplication
+@EnableScheduling
+public class SchedulerApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(SchedulerApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+        System.out.println("Application Started. Scheduler running...");
+    }
+
+    // Equivalent to <scheduler> with <fixed-frequency>
+    @Scheduled(fixedRate = 5000) // runs every 5 seconds
+    public void runScheduledTask() {
+        System.out.println("Scheduler triggered at: " + LocalDateTime.now());
+    }
+}

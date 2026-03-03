@@ -1,0 +1,45 @@
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.logging.Logger;
+
+public class MuleParallelForEachEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleParallelForEachEquivalent.class.getName());
+
+    public void processParallel(List<String> items) {
+        logger.info("Starting Parallel For Each...");
+
+        /* * This block represents <parallel-foreach>
+         * .parallelStream() handles the multi-threading automatically 
+         * using the common ForkJoinPool.
+         */
+        List<String> results = items.parallelStream()
+            .map(item -> {
+                // Inside this map represents the processors within the <parallel-foreach> scope
+                return processItem(item);
+            })
+            .collect(Collectors.toList());
+
+        // After completion, Mule (and this Java code) provides the aggregated results
+        logger.info("Parallel processing complete. Results size: " + results.size());
+        results.forEach(r -> System.out.println("Result: " + r));
+    }
+
+    private String processItem(String item) {
+        String threadName = Thread.currentThread().getName();
+        System.out.println("[" + threadName + "] Processing: " + item);
+        
+        // Simulate a time-consuming task
+        try { Thread.sleep(500); } catch (InterruptedException e) { }
+        
+        return item.toUpperCase() + "_PROCESSED";
+    }
+
+    public static void main(String[] args) {
+        MuleParallelForEachEquivalent example = new MuleParallelForEachEquivalent();
+        List<String> data = Arrays.asList("Alpha", "Beta", "Gamma", "Delta", "Epsilon");
+        
+        example.processParallel(data);
+    }
+}

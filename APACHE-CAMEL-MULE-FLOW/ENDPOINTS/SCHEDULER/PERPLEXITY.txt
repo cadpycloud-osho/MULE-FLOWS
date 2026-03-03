@@ -1,0 +1,30 @@
+package com.example.scheduler;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class SchedulerApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new SchedulerRoute());
+        main.run(args);
+    }
+
+    public static class SchedulerRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of <scheduler> with <fixed-frequency />
+            // Runs every 5 seconds (adjust period as needed)
+            from("timer:fixedFrequencyScheduler?period=5000")
+                .routeId("fixedFrequencySchedulerRoute")
+
+                .process(exchange -> {
+                    // Scheduled task logic
+                    System.out.println("Scheduler triggered at: " + System.currentTimeMillis());
+                });
+        }
+    }
+}

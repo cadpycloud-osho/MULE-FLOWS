@@ -1,0 +1,66 @@
+package com.example.cachedemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+@EnableCaching
+public class CacheApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(CacheApplication.class, args);
+    }
+
+    // ---------------- CONTROLLER ----------------
+    @RestController
+    @RequestMapping("/api")
+    class DemoController {
+
+        private final DataService dataService;
+
+        public DemoController(DataService dataService) {
+            this.dataService = dataService;
+        }
+
+        @GetMapping("/data/{id}")
+        public String getData(@PathVariable String id) {
+            return dataService.getExpensiveData(id);
+        }
+    }
+
+    // ---------------- SERVICE ----------------
+    @Service
+    class DataService {
+
+        @Cacheable(value = "myCache", key = "#id")
+        public String getExpensiveData(String id) {
+
+            System.out.println("Executing expensive logic for ID: " + id);
+
+            try {
+                Thread.sleep(5000); // Simulate slow DB/API call
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+
+            return "Data for ID: " + id;
+        }
+    }
+}
+
+
+
+
+
+Required Dependency (pom.xml)
+
+Add this if not present:
+
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-cache</artifactId>
+</dependency>

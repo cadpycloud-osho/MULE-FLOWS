@@ -1,0 +1,33 @@
+package com.example.foreach;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.List;
+
+public class ParallelForEachRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ParallelForEachRoute());
+        main.run(args);
+    }
+
+    public static class ParallelForEachRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:parallelForEachRoute")
+                .routeId("parallelForEachRoute")
+
+                // Equivalent of <parallel-foreach>
+                .split(body()).parallelProcessing()  // body should be a List or Collection
+                    .process(exchange -> {
+                        Object item = exchange.getIn().getBody();
+                        System.out.println("Processing item in parallel: " + item);
+                    })
+                .end();
+        }
+    }
+}

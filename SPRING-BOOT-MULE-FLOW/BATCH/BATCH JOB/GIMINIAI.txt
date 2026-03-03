@@ -1,0 +1,67 @@
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+
+@Configuration
+public class BatchJobsConfiguration {
+
+    // ========================================================================
+    // JOB 1: connectorloadBatch_Job2 (Simple Step)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob2(JobRepository jobRepository, Step batchStep2) {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(batchStep2)
+                .build();
+    }
+
+    @Bean
+    public Step batchStep2(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step2", jobRepository)
+                .<String, String>chunk(5, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("Data A", "Data B")))
+                .processor((ItemProcessor<String, String>) item -> "Processed: " + item)
+                .writer(chunk -> chunk.forEach(System.out::println))
+                .build();
+    }
+
+    // ========================================================================
+    // JOB 2: connectorloadBatch_Job (With Aggregator Logic)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob(JobRepository jobRepository, Step batchStep) {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(batchStep)
+                .build();
+    }
+
+    @Bean
+    public Step batchStep(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step", jobRepository)
+                // Chunk size of 10 replicates the Aggregator threshold
+                .<String, String>chunk(10, transactionManager) 
+                .reader(new ListItemReader<>(Arrays.asList("Record 1", "Record 2", "Record 3")))
+                .writer(aggregatedWriter()) // The Writer acts as the <batch:aggregator>
+                .build();
+    }
+
+    @Bean
+    public ItemWriter<String> aggregatedWriter() {
+        return chunk -> {
+            // This block executes once per "chunk" (aggregation)
+            System.out.println("Aggregated Batch Received! Size: " + chunk.size());
+            chunk.forEach(record -> System.out.println("Writing to Target: " + record));
+        };
+    }
+}

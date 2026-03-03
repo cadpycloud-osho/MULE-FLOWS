@@ -1,0 +1,52 @@
+package com.example.dynamiceval;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineManager;
+import javax.script.ScriptException;
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+public class DynamicEvaluateApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(DynamicEvaluateApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) throws Exception {
+
+        System.out.println("Executing Dynamic Evaluate...");
+
+        // Simulated payload
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("price", 100);
+        payload.put("tax", 18);
+
+        // Dynamic expression (like DataWeave stored in variable)
+        String dynamicExpression = "payload.price + (payload.price * payload.tax / 100)";
+
+        Object result = evaluateExpression(dynamicExpression, payload);
+
+        System.out.println("Dynamic Expression: " + dynamicExpression);
+        System.out.println("Evaluation Result: " + result);
+    }
+
+    // ============================================
+    // Dynamic Evaluation Logic
+    // ============================================
+    private Object evaluateExpression(String expression, Map<String, Object> payload)
+            throws ScriptException {
+
+        ScriptEngine engine = new ScriptEngineManager().getEngineByName("JavaScript");
+
+        // Inject payload into script engine
+        engine.put("payload", payload);
+
+        return engine.eval(expression);
+    }
+}

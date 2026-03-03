@@ -1,0 +1,104 @@
+import org.mule.runtime.api.metadata.TypedValue;
+import org.mule.runtime.batch.api.BatchManager;
+import org.mule.runtime.batch.api.JobInstance;
+import org.mule.runtime.batch.api.definition.BatchJobDefinition;
+import org.mule.runtime.batch.api.definition.BatchStepDefinition;
+import org.mule.runtime.api.notification.NotificationService; // For tracking events
+import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Consolidated Java implementation for:
+ * 1. Batch_Job (Step1)
+ * 2. connectorloadBatch_Job2
+ * 3. connectorloadBatch_Job (with Aggregator)
+ * 4. Custom Business Event Tracking
+ */
+public class MultiBatchJobConverter {
+
+    private final BatchManager batchManager;
+    private final NotificationService notificationService;
+
+    public MultiBatchJobConverter(BatchManager batchManager, NotificationService notificationService) {
+        this.batchManager = batchManager;
+        this.notificationService = notificationService;
+    }
+
+    /**
+     * Job 1: Processes Batch_Step1
+     */
+    public void executeJob1(List<Object> payload) {
+        BatchStepDefinition step1 = BatchStepDefinition.builder("Batch_Step1")
+            .withProcessCallback(item -> {
+                // Tracking Event logic (Equivalent to <tracking:custom-event>)
+                trackBusinessEvent("Step1_Processed", "RecordID", item.getId());
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job1 = BatchJobDefinition.builder("Batch_Job_1")
+            .withSteps(Collections.singletonList(step1))
+            .build();
+
+        runJob(job1, payload);
+    }
+
+    /**
+     * Job 2: connectorloadBatch_Job2
+     */
+    public void executeJob2(List<Object> payload) {
+        BatchStepDefinition step2 = BatchStepDefinition.builder("Batch_Step2")
+            .withProcessCallback(item -> {
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job2 = BatchJobDefinition.builder("connectorloadBatch_Job2")
+            .withSteps(Collections.singletonList(step2))
+            .build();
+
+        runJob(job2, payload);
+    }
+
+    /**
+     * Job 3: connectorloadBatch_Job (includes Aggregator)
+     */
+    public void executeConnectorLoadJob(List<Object> payload) {
+        BatchStepDefinition step = BatchStepDefinition.builder("Batch_Step")
+            .withProcessCallback(item -> {
+                return item;
+            })
+            .withAggregator(records -> {
+                // Tracking total aggregated block
+                trackBusinessEvent("Batch_Aggregated", "BlockSize", String.valueOf(records.size()));
+                System.out.println("Processing bulk block of " + records.size() + " records");
+            })
+            .build();
+
+        BatchJobDefinition job = BatchJobDefinition.builder("connectorloadBatch_Job")
+            .withSteps(Collections.singletonList(step))
+            .build();
+
+        runJob(job, payload);
+    }
+
+    /**
+     * Helper method to simulate <tracking:custom-event>
+     */
+    private void trackBusinessEvent(String eventName, String key, String value) {
+        Map<String, String> properties = new HashMap<>();
+        properties.put(key, value);
+        // In a real Mule SDK environment, you'd dispatch a CustomNotification here
+        System.out.println("EVENT TRACKED: " + eventName + " | Data: " + properties);
+    }
+
+    /**
+     * Internal runner to trigger the Mule Batch Engine
+     */
+    private void runJob(BatchJobDefinition definition, List<Object> payload) {
+        JobInstance instance = batchManager.createJobInstance(definition);
+        instance.process(new TypedValue<>(payload, List.class));
+    }
+}

@@ -1,0 +1,29 @@
+package com.example.scheduler;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@SpringBootApplication
+@EnableScheduling
+public class FixedFrequencySchedulerApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(FixedFrequencySchedulerApplication.class, args);
+    }
+}
+
+@Component
+class MuleFixedFrequencyScheduler {
+
+    // Runs every 5 seconds (fixed frequency)
+    // Change the value to match your Mule frequency configuration
+    @Scheduled(fixedRate = 5000)
+    public void executeScheduledTask() {
+        System.out.println("Scheduler triggered at: " + java.time.LocalDateTime.now());
+
+        // TODO: Add your converted Mule flow logic here
+    }
+}

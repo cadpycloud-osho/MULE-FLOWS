@@ -1,0 +1,93 @@
+package com.example.camel.batch;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
+import org.apache.camel.component.batch.BatchConstants;
+import org.apache.camel.component.batch.consumer.BatchConsumer;
+import org.apache.camel.spi.BatchSplit;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.ArrayList;
+
+@Component
+public class ConnectorLoadBatchRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Main batch job route equivalent to connectorloadBatch_Job
+        from("direct:connectorloadBatch")
+            .routeId("connectorloadBatch_Job")
+            .batchConsumer(batchConfig -> {
+                batchConfig.setBatchSize(100);
+                batchConfig.setSplitCompletedProcessor(batchSplitProcessor());
+                batchConfig.setBatchCompletedProcessor(batchCompletedProcessor());
+            })
+            .split(body())
+                .parallelProcessing()
+                .streaming()
+            .to("direct:batchStep")
+            .end()
+            // Batch completion processing
+            .process(batchCompletedProcessor());
+
+        // Batch Step equivalent to Batch_Step with Aggregator
+        from("direct:batchStep")
+            .routeId("Batch_Step")
+            .process(recordProcessor())
+            .aggregate(simple("${header.CamelBatchIndex}"), batchAggregator())
+                .completionSize(100)
+                .completionTimeout(5000)
+            .log("Batch aggregated: ${body}");
+    }
+
+    private Processor batchSplitProcessor() {
+        return exchange -> {
+            List<?> records = exchange.getIn().getBody(List.class);
+            if (records == null) {
+                records = new ArrayList<>();
+            }
+            exchange.getIn().setBody(records);
+        };
+    }
+
+    private Processor batchCompletedProcessor() {
+        return exchange -> {
+            Integer index = exchange.getProperty(BatchConstants.BATCH_INDEX, Integer.class);
+            Integer size = exchange.getProperty(BatchConstants.BATCH_COMPLETE_SIZE, Integer.class);
+            exchange.getIn().setBody("Batch completed: " + index + "/" + size);
+            log.info("Batch job completed: index={}, size={}", index, size);
+        };
+    }
+
+    private Processor recordProcessor() {
+        return exchange -> {
+            // Process individual record (equivalent to MuleSoft batch processing)
+            Object record = exchange.getIn().getBody();
+            log.info("Processing record: {}", record);
+            // Add your record processing logic here
+            exchange.getIn().setBody(record);
+        };
+    }
+
+    private org.apache.camel.AggregationStrategy batchAggregator() {
+        return new org.apache.camel.AggregationStrategy() {
+            @Override
+            public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+                if (oldExchange == null) {
+                    return newExchange;
+                }
+                List<Object> aggregated = oldExchange.getIn().getBody(List.class);
+                if (aggregated == null) {
+                    aggregated = new ArrayList<>();
+                }
+                Object newBody = newExchange.getIn().getBody();
+                aggregated.add(newBody);
+                oldExchange.getIn().setBody(aggregated);
+                return oldExchange;
+            }
+        };
+    }
+}

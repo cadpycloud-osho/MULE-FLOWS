@@ -1,0 +1,183 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+@SpringBootApplication
+@EnableAsync
+@EnableCaching
+public class CompleteMuleFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(CompleteMuleFlowApplication.class, args);
+    }
+}
+
+class AppConfig {
+    @org.springframework.context.annotation.Bean(name = "flowExecutor")
+    public Executor flowExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(15);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("mule-flow-");
+        executor.initialize();
+        return executor;
+    }
+    
+    @org.springframework.context.annotation.Bean(name = "parallelExecutor")
+    public Executor parallelExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(8);
+        executor.setMaxPoolSize(20);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("parallel-foreach-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class ConnectorLoadService {
+    
+    // Main flow with ERROR HANDLING
+    @Async("flowExecutor")
+    public void connectorLoadFlow2(String payload) {
+        System.out.println("=== connectorloadFlow2 STARTED [ID: 8a0f9926-2394-489c-8228-38156fbc7f4e] ===");
+        
+        try {
+            // MuleSoft <try> scope equivalent
+            processWithErrorHandling(payload);
+        } catch (Exception e) {
+            System.err.println("❌ ERROR in connectorloadFlow2: " + e.getMessage());
+            // MuleSoft error handling - log and continue/recover
+            handleFlowError(payload, e);
+        }
+        
+        System.out.println("=== connectorloadFlow2 COMPLETED ===");
+    }
+    
+    /**
+     * MuleSoft <try doc:id="ecfd7539-6329-46ab-a84b-c502b9d86beb"/> 
+     * COMPLETE EQUIVALENT with try-catch
+     */
+    private void processWithErrorHandling(String payload) {
+        System.out.println("🔄 Try Scope STARTED [ID: ecfd7539-6329-46ab-a84b-c502b9d86beb]");
+        
+        List<String> items = generateCollection(payload);
+        
+        // TRY block - Main processing
+        List<String> subFlowResults = connectorloadSub_Flow(items, "87bc801b-850f-40ee-a253-e6410f66ad62");
+        
+        // Simulate potential failure (like HTTP connector, DB call)
+        riskyOperationThatMightFail(items.get(0));
+        
+        // ForEach processing inside try
+        List<String> foreachResults = forEachProcessing(items, "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        
+        System.out.println("✅ Try Scope SUCCEEDED");
+    }
+    
+    /**
+     * MuleSoft ERROR HANDLER equivalent
+     */
+    private void handleFlowError(String payload, Exception e) {
+        System.out.println("🔧 ERROR HANDLER: Recovering from " + e.getMessage());
+        // Clear cache on error (MuleSoft on-error-continue)
+        clearCacheOnError(payload);
+        // Log error details
+        System.out.println("Error details: " + e.getClass().getSimpleName());
+    }
+    
+    // Simulate operation that might fail (HTTP/DB call equivalent)
+    private void riskyOperationThatMightFail(String item) {
+        if (item.contains("999")) {
+            throw new RuntimeException("Simulated connector failure");
+        }
+        System.out.println("✅ Risky operation succeeded: " + item);
+        try { Thread.sleep(1000); } catch (InterruptedException e) {}
+    }
+    
+    /**
+     * COMPLETE Sub-Flow (previous component)
+     */
+    public List<String> connectorloadSub_Flow(List<String> inputItems, String subFlowId) {
+        List<String> results = new ArrayList<>();
+        for (String item : inputItems) {
+            try {
+                String processed = subFlowProcessItem(item);
+                results.add("SUBFLOW:" + getCachedData(processed));
+            } catch (Exception e) {
+                results.add("SUBFLOW:ERROR-" + item);
+            }
+        }
+        return results;
+    }
+    
+    // Existing methods (simplified for brevity)
+    public List<String> forEachProcessing(List<String> collection, String foreachId) {
+        return collection.stream().map(item -> "SEQ:" + item).toList();
+    }
+    
+    @Async("parallelExecutor")
+    public CompletableFuture<List<String>> parallelForEachProcessing(List<String> collection, String parallelId) {
+        return CompletableFuture.completedFuture(
+            collection.stream().map(item -> "PAR:" + item).toList()
+        );
+    }
+    
+    @Cacheable(value = "connectorCache", key = "#input")
+    public String getCachedData(String input) {
+        try { Thread.sleep(800); } catch (InterruptedException e) {}
+        return "CACHED:" + input;
+    }
+    
+    @CacheEvict(value = "connectorCache", allEntries = true)
+    public void clearCacheOnError(String input) {
+        System.out.println("🗑️ Cache cleared due to error");
+    }
+    
+    private String subFlowProcessItem(String item) {
+        try { Thread.sleep(400); } catch (InterruptedException e) {}
+        return item + "-SUBFLOW";
+    }
+    
+    private List<String> generateCollection(String payload) {
+        return List.of("order-001", "order-002", "order-999", "order-004"); // Includes error case
+    }
+}
+
+@RestController
+class FlowController {
+    private final ConnectorLoadService service;
+    
+    public FlowController(ConnectorLoadService service) {
+        this.service = service;
+    }
+    
+    @GetMapping("/flow/complete")
+    public String triggerCompleteFlow() {
+        service.connectorLoadFlow2("batch-" + System.currentTimeMillis());
+        return "🚀 COMPLETE Flow: ALL 7 MuleSoft Components + ERROR HANDLING";
+    }
+    
+    @GetMapping("/flow/error-test")
+    public String triggerErrorTest() {
+        service.connectorLoadFlow2("ERROR-batch-999");
+        return "💥 Error test triggered - Check logs for try-catch handling";
+    }
+}

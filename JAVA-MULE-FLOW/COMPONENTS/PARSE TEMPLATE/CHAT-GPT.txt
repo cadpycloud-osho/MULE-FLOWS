@@ -1,0 +1,36 @@
+package com.example.template;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@SpringBootApplication
+@RestController
+public class ParseTemplateApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ParseTemplateApplication.class, args);
+    }
+
+    /**
+     * Mule Equivalent:
+     * <parse-template/>
+     */
+    @PostMapping("/parse-template")
+    public String parseTemplate(@RequestBody Map<String, String> variables) {
+
+        // Template (like Mule template)
+        String template = "Hello {{name}}, your order {{orderId}} is {{status}}.";
+
+        // Replace placeholders dynamically
+        String result = template;
+
+        for (Map.Entry<String, String> entry : variables.entrySet()) {
+            result = result.replace("{{" + entry.getKey() + "}}", entry.getValue());
+        }
+
+        return result;
+    }
+}

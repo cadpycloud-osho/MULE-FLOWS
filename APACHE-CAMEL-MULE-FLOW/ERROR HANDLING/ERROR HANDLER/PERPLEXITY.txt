@@ -1,0 +1,61 @@
+package com.example;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.ErrorHandlerFactory;
+import org.apache.camel.spi.RoutePolicyFactory;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ErrorHandlerRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Define custom error handler (MuleSoft error-handler equivalent)
+        errorHandler(
+            deadLetterChannel("direct:errorHandler")
+                .maximumRedeliveries(3)
+                .redeliveryDelay(5000)
+                .retryAttemptedLogLevel(org.apache.camel.LoggingLevel.WARN)
+                .logStackTrace(true)
+        );
+        
+        // Main route with error handling
+        from("direct:connectorloadMain")
+            .routeId("connectorloadMain")
+            .errorHandler(getErrorHandlerRef("connectorloadError_Handler"))
+            .log("Processing: ${body}")
+            .process(throwTestException()) // Simulates business logic
+            .log("Success: ${body}");
+
+        // Error handler route (equivalent to MuleSoft error-handler name)
+        from("direct:errorHandler")
+            .routeId("connectorloadError_Handler")
+            .log("ERROR [doc:id=768c3d4d-8484-459b-b939-f7d0b49af44e]: ${exception.message}")
+            .process(errorProcessor())
+            .setBody(simple("Error processed: ${exception.message}"));
+    }
+
+    private org.apache.camel.Processor throwTestException() {
+        return exchange -> {
+            throw new RuntimeException("Simulated business error");
+        };
+    }
+
+    private org.apache.camel.Processor errorProcessor() {
+        return exchange -> {
+            Exception exception = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+            exchange.getMessage().setHeader("error.doc.id", "768c3d4d-8484-459b-b939-f7d0b49af44e");
+            exchange.getMessage().setHeader("errorHandled", true);
+            exchange.getMessage().setHeader("errorMessage", exception.getMessage());
+        };
+    }
+
+    // Reference existing error handler by name
+    private org.apache.camel.spi.ErrorHandler getErrorHandlerRef(String name) {
+        return new org.apache.camel.builder.DefaultErrorHandlerBuilder()
+            .deadLetterUri("direct:" + name)
+            .maximumRedeliveries(3)
+            .redeliveryDelay(2000);
+    }
+}

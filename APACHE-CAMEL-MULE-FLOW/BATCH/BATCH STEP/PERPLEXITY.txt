@@ -1,0 +1,108 @@
+package com.example;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
+import org.springframework.stereotype.Component;
+import java.util.ArrayList;
+import java.util.List;
+
+@Component
+public class MultiBatchJobsRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Batch_Step1 (empty step from first incomplete job)
+        from("direct:Batch_Step1")
+            .routeId("Batch_Step1")
+            .log("Processing Batch_Step1")
+            .process(stepProcessor("Batch_Step1"))
+            .to("direct:stepComplete");
+
+        // connectorloadBatch_Job2 with Batch_Step2
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .process(jobProcessor("connectorloadBatch_Job2"))
+            .split(body()).parallelProcessing().streaming()
+                .to("direct:Batch_Step2")
+            .end()
+            .log("Job2 completed");
+
+        from("direct:Batch_Step2")
+            .routeId("Batch_Step2")
+            .log("Processing Batch_Step2")
+            .process(stepProcessor("Batch_Step2"))
+            .to("direct:stepComplete");
+
+        // connectorloadBatch_Job with Batch_Step and Aggregator
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .process(jobProcessor("connectorloadBatch_Job"))
+            .split(body()).parallelProcessing().streaming()
+                .to("direct:Batch_Step")
+            .end()
+            .log("Job with aggregator completed");
+
+        from("direct:Batch_Step")
+            .routeId("Batch_Step")
+            .log("Processing Batch_Step")
+            .process(stepProcessor("Batch_Step"))
+            .to("direct:Batch_Aggregator");
+
+        // Batch Aggregator
+        from("direct:Batch_Aggregator")
+            .routeId("Batch_Aggregator")
+            .aggregate(constant("batchGroup"))
+                .aggregationStrategy(batchAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(5000)
+            .end()
+            .process(aggregatedProcessor())
+            .to("direct:stepComplete");
+
+        // Common completion endpoint
+        from("direct:stepComplete")
+            .log("Step completed: ${header.stepName}");
+    }
+
+    private Processor jobProcessor(String jobName) {
+        return exchange -> {
+            exchange.getMessage().setHeader("jobName", jobName);
+            exchange.getMessage().setHeader("startTime", System.currentTimeMillis());
+        };
+    }
+
+    private Processor stepProcessor(String stepName) {
+        return exchange -> {
+            exchange.getMessage().setHeader("stepName", stepName);
+            // Add step-specific processing logic here
+            String input = exchange.getIn().getBody(String.class);
+            exchange.getIn().setBody("Processed: " + input);
+        };
+    }
+
+    private Processor aggregatedProcessor() {
+        return exchange -> {
+            List<?> aggregatedData = exchange.getIn().getBody(List.class);
+            exchange.getIn().setBody("Aggregated " + aggregatedData.size() + " records");
+        };
+    }
+
+    private static org.apache.camel.AggregationStrategy batchAggregationStrategy() {
+        return (oldExchange, newExchange) -> {
+            if (oldExchange == null) {
+                return newExchange;
+            }
+            
+            List<Object> list = oldExchange.getIn().getBody(List.class);
+            if (list == null) {
+                list = new ArrayList<>();
+            }
+            list.add(newExchange.getIn().getBody());
+            oldExchange.getIn().setBody(list);
+            
+            return oldExchange;
+        };
+    }
+}

@@ -1,0 +1,88 @@
+import org.mule.runtime.api.metadata.TypedValue;
+import org.mule.runtime.batch.api.BatchManager;
+import org.mule.runtime.batch.api.JobInstance;
+import org.mule.runtime.batch.api.definition.BatchJobDefinition;
+import org.mule.runtime.batch.api.definition.BatchStepDefinition;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Consolidated Java implementation for:
+ * 1. Batch_Job (Step1)
+ * 2. connectorloadBatch_Job2
+ * 3. connectorloadBatch_Job (with Aggregator)
+ */
+public class MultiBatchJobConverter {
+
+    private final BatchManager batchManager;
+
+    public MultiBatchJobConverter(BatchManager batchManager) {
+        this.batchManager = batchManager;
+    }
+
+    /**
+     * Job 1: Processes Batch_Step1
+     */
+    public void executeJob1(List<Object> payload) {
+        BatchStepDefinition step1 = BatchStepDefinition.builder("Batch_Step1")
+            .withProcessCallback(item -> {
+                // Logic for Step 1
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job1 = BatchJobDefinition.builder("Batch_Job_1")
+            .withSteps(Collections.singletonList(step1))
+            .build();
+
+        runJob(job1, payload);
+    }
+
+    /**
+     * Job 2: connectorloadBatch_Job2
+     */
+    public void executeJob2(List<Object> payload) {
+        BatchStepDefinition step2 = BatchStepDefinition.builder("Batch_Step2")
+            .withProcessCallback(item -> {
+                // Logic for Step 2
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job2 = BatchJobDefinition.builder("connectorloadBatch_Job2")
+            .withSteps(Collections.singletonList(step2))
+            .build();
+
+        runJob(job2, payload);
+    }
+
+    /**
+     * Job 3: connectorloadBatch_Job (includes Aggregator)
+     */
+    public void executeConnectorLoadJob(List<Object> payload) {
+        BatchStepDefinition step = BatchStepDefinition.builder("Batch_Step")
+            .withProcessCallback(item -> {
+                // Process individual record
+                return item;
+            })
+            .withAggregator(records -> {
+                // <batch:aggregator> logic
+                System.out.println("Processing bulk block of " + records.size() + " records");
+            })
+            .build();
+
+        BatchJobDefinition job = BatchJobDefinition.builder("connectorloadBatch_Job")
+            .withSteps(Collections.singletonList(step))
+            .build();
+
+        runJob(job, payload);
+    }
+
+    /**
+     * Internal runner to trigger the Mule Batch Engine
+     */
+    private void runJob(BatchJobDefinition definition, List<Object> payload) {
+        JobInstance instance = batchManager.createJobInstance(definition);
+        instance.process(new TypedValue<>(payload, List.class));
+    }
+}

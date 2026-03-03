@@ -1,0 +1,43 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class UntilSuccessfulRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <until-successful maxRetries="5">
+        from("direct:untilSuccessful")
+            .routeId("Until_Successful")
+            .log("Attempting until-successful [doc:id=acfb6986-1f43-4907-9324-36b8f45ab844]")
+            .onException(Exception.class)
+                .maximumRedeliveries(5)  // maxRetries="5"
+                .redeliveryDelay(2000)   // 2 second delay between retries
+                .retryAttemptedLogLevel(org.apache.camel.LoggingLevel.WARN)
+                .handled(false)
+            .end()
+            .process(untilSuccessfulProcessor())
+            .log("Until-Successful completed: ${body}");
+
+    }
+
+    private org.apache.camel.Processor untilSuccessfulProcessor() {
+        return exchange -> {
+            int attempt = exchange.getProperty(Exchange.REDELIVERY_COUNTER, 0, Integer.class) + 1;
+            String input = exchange.getIn().getBody(String.class, "default");
+            
+            // Simulate failure for first 3 attempts, success on 4th
+            if (attempt <= 3) {
+                exchange.getMessage().setHeader("doc.id", "acfb6986-1f43-4907-9324-36b8f45ab844");
+                throw new RuntimeException("Retry attempt " + attempt + " failed - will retry");
+            }
+            
+            exchange.getIn().setBody("SUCCESS on attempt " + attempt + ": " + input);
+            exchange.getMessage().setHeader("successAttempt", attempt);
+        };
+    }
+}

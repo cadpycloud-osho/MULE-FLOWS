@@ -1,0 +1,49 @@
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+public class CustomBusinessEventTracker {
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    private final Counter businessEventCounter;
+    private final Timer businessEventTimer;
+
+    public CustomBusinessEventTracker(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+        this.businessEventCounter = Counter.builder("business.custom.event")
+            .description("Custom business events processed")
+            .tag("event.type", "connector.process")
+            .register(meterRegistry);
+        
+        this.businessEventTimer = Timer.builder("business.event.duration")
+            .description("Custom event processing duration")
+            .register(meterRegistry);
+    }
+
+    public void trackCustomBusinessEvent(String eventName, String payloadId) {
+        // Emulate Mule custom-event tracking
+        businessEventCounter.increment(
+            "event.name", eventName,
+            "payload.id", payloadId,
+            "status", "success"
+        );
+        
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            // Your business logic here
+            processBusinessEvent(eventName, payloadId);
+        } finally {
+            sample.stop(businessEventTimer);
+        }
+    }
+
+    private void processBusinessEvent(String eventName, String payloadId) {
+        // Simulate processing
+        System.out.println("Processing custom event: " + eventName + " for " + payloadId);
+    }
+}

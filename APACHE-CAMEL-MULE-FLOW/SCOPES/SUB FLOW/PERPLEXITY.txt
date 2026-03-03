@@ -1,0 +1,40 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SubFlowRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <sub-flow name="connectorloadSub_Flow">
+        from("direct:connectorloadSub_Flow")
+            .routeId("connectorloadSub_Flow")
+            .log("Entering sub-flow [doc:id=87bc801b-850f-40ee-a253-e6410f66ad62]")
+            .process(subFlowProcessor())
+            .log("Sub-flow connectorloadSub_Flow completed: ${body}");
+
+    }
+
+    private org.apache.camel.Processor subFlowProcessor() {
+        return exchange -> {
+            // Sub-flow specific business logic
+            String input = exchange.getIn().getBody(String.class, "default input");
+            exchange.getIn().setBody("connectorloadSub_Flow processed: " + input);
+            
+            // Preserve MuleSoft sub-flow metadata
+            exchange.getMessage().setHeader("subFlow.name", "connectorloadSub_Flow");
+            exchange.getMessage().setHeader("doc.id", "87bc801b-850f-40ee-a253-e6410f66ad62");
+            exchange.getMessage().setHeader("subFlowCompleted", true);
+            
+            // Maintain exchange context (MuleSoft sub-flow behavior)
+            String correlationId = exchange.getExchange().getProperty("CamelCorrelationId", String.class);
+            if (correlationId != null) {
+                exchange.getIn().setHeader("correlationId", correlationId);
+            }
+        };
+    }
+}

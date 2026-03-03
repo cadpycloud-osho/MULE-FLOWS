@@ -1,0 +1,57 @@
+package com.example.errorhandler;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class ConnectorLoadApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadApplication.class, args);
+    }
+}
+
+/*
+ * Sample Controller (Represents Mule Flow)
+ */
+@RestController
+class ConnectorController {
+
+    @GetMapping("/connector")
+    public String executeFlow() {
+
+        // Simulating Mule flow logic
+        if (true) {
+            throw new RuntimeException("Simulated Mule Exception");
+        }
+
+        return "Success";
+    }
+}
+
+/*
+ * Equivalent of:
+ * <error-handler name="connectorloadError_Handler" />
+ */
+@RestControllerAdvice
+class ConnectorloadErrorHandler {
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<String> handleGlobalException(Exception ex) {
+
+        System.out.println("Error handled in connectorloadError_Handler");
+        System.out.println("Error Message: " + ex.getMessage());
+
+        return new ResponseEntity<>(
+                "Error occurred: " + ex.getMessage(),
+                HttpStatus.INTERNAL_SERVER_ERROR
+        );
+    }
+}

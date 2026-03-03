@@ -1,0 +1,175 @@
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.io.Serializable;
+
+public class InvalidateKeyCache {
+    private static final Logger logger = LoggerFactory.getLogger(InvalidateKeyCache.class);
+    
+    private final ConcurrentHashMap<String, CacheEntry> cacheStore = new ConcurrentHashMap<>();
+    private final String cacheName;
+    private final long entryTtlSeconds;
+    
+    public static class CacheEntry<V> implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final V value;
+        private final long timestamp;
+        
+        public CacheEntry(V value) {
+            this.value = value;
+            this.timestamp = System.currentTimeMillis();
+        }
+        
+        public boolean isExpired(long ttlSeconds) {
+            return (System.currentTimeMillis() - timestamp) > (ttlSeconds * 1000);
+        }
+        
+        public V getValue() {
+            return value;
+        }
+    }
+    
+    public InvalidateKeyCache(String cacheName) {
+        this(cacheName, 3600); // Default 1 hour TTL
+    }
+    
+    public InvalidateKeyCache(String cacheName, long entryTtlSeconds) {
+        this.cacheName = cacheName;
+        this.entryTtlSeconds = entryTtlSeconds;
+    }
+    
+    /**
+     * MuleSoft EE <ee:invalidate-key/> equivalent - Invalidate specific cache key
+     */
+    public void invalidateKey(String key) {
+        if (key == null) {
+            throw new IllegalArgumentException("Cache key cannot be null");
+        }
+        
+        CacheEntry<?> removedEntry = cacheStore.remove(key);
+        if (removedEntry != null) {
+            logger.info("Cache key '{}' invalidated successfully from cache '{}'", key, cacheName);
+        } else {
+            logger.debug("Cache key '{}' not found in cache '{}'", key, cacheName);
+        }
+    }
+    
+    /**
+     * Invalidate multiple keys at once
+     */
+    public void invalidateKeys(String... keys) {
+        for (String key : keys) {
+            invalidateKey(key);
+        }
+    }
+    
+    /**
+     * Invalidate all keys matching a pattern (prefix-based)
+     */
+    public void invalidateKeysByPrefix(String prefix) {
+        cacheStore.entrySet().removeIf(entry -> 
+            entry.getKey() != null && entry.getKey().startsWith(prefix));
+        logger.info("Invalidated all cache keys with prefix '{}' from cache '{}'", prefix, cacheName);
+    }
+    
+    /**
+     * Store item in cache (for testing/demonstration)
+     */
+    public void put(String key, Object value) {
+        if (key == null) {
+            throw new IllegalArgumentException("Cache key cannot be null");
+        }
+        cacheStore.put(key, new CacheEntry<>(value));
+        logger.debug("Cache entry stored: {} in cache: {}", key, cacheName);
+    }
+    
+    /**
+     * Get item from cache with TTL validation
+     */
+    public Object get(String key) {
+        CacheEntry<?> entry = cacheStore.get(key);
+        if (entry != null && !entry.isExpired(entryTtlSeconds)) {
+            return entry.getValue();
+        } else if (entry != null) {
+            cacheStore.remove(key); // Cleanup expired entry
+        }
+        return null;
+    }
+    
+    /**
+     * Check if key exists and is valid
+     */
+    public boolean containsKey(String key) {
+        return get(key) != null;
+    }
+    
+    /**
+     * Get cache size
+     */
+    public int size() {
+        cleanupExpired();
+        return cacheStore.size();
+    }
+    
+    private void cleanupExpired() {
+        cacheStore.entrySet().removeIf(entry -> entry.getValue().isExpired(entryTtlSeconds));
+    }
+    
+    /**
+     * MuleSoft EE <ee:invalidate-key> Usage Example
+     */
+    public static void main(String[] args) throws InterruptedException {
+        InvalidateKeyCache cache = new InvalidateKeyCache("userCache", 30);
+        
+        // Populate cache (simulating Cache Scope)
+        cache.put("user:123", "{\"id\":\"123\",\"name\":\"John Doe\"}");
+        cache.put("user:456", "{\"id\":\"456\",\"name\":\"Jane Smith\"}");
+        cache.put("product:789", "{\"id\":\"789\",\"name\":\"Laptop\"}");
+        
+        System.out.println("Before invalidate:");
+        System.out.println("user:123 = " + cache.get("user:123"));
+        System.out.println("user:456 = " + cache.get("user:456"));
+        
+        // === MULESOFT EQUIVALENT: <ee:invalidate-key key="#[payload.userId]" cachingStrategy-ref="userCache"/>
+        cache.invalidateKey("user:123");
+        
+        System.out.println("\nAfter invalidateKey('user:123'):");
+        System.out.println("user:123 = " + cache.get("user:123")); // null
+        System.out.println("user:456 = " + cache.get("user:456")); // still there
+        
+        // Multiple keys
+        cache.invalidateKeys("user:456", "product:789");
+        System.out.println("\nAfter invalidateKeys():");
+        System.out.println("Cache size: " + cache.size()); // 0
+        
+        Thread.sleep(1000);
+    }
+}
+
+
+
+
+
+
+Usage in Spring Boot/MuleSoft Java context:
+
+java
+// In a service method
+@Autowiring
+private InvalidateKeyCache userCache;
+
+public void updateUser(String userId) {
+    // Update user in DB...
+    userCache.invalidateKey("user:" + userId);  // <--- ee:invalidate-key equivalent
+}
+Dependencies:
+
+
+
+
+xml
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>

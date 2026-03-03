@@ -1,0 +1,31 @@
+package com.example.async;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class AsyncRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new AsyncRoute());
+        main.run(args);
+    }
+
+    public static class AsyncRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:asyncRoute")
+                .routeId("asyncRoute")
+
+                // Equivalent of <async>
+                .threads()  // enables asynchronous processing
+                .process(exchange -> {
+                    Object body = exchange.getIn().getBody();
+                    System.out.println("Processing asynchronously: " + body);
+                })
+                .end();
+        }
+    }
+}

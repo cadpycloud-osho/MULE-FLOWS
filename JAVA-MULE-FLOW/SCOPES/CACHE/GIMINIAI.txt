@@ -1,0 +1,43 @@
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
+import java.util.function.Function;
+
+public class MuleCacheEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleCacheEquivalent.class.getName());
+
+    // This acts as the Object Store in MuleSoft
+    private static final ConcurrentHashMap<String, String> cacheStore = new ConcurrentHashMap<>();
+
+    public String getProcessedData(String key) {
+        
+        /* * This block represents <ee:cache>
+         * It checks if the key exists. If not, it executes the "processor chain".
+         */
+        return cacheStore.computeIfAbsent(key, k -> {
+            logger.info("Cache MISS for key: " + k + ". Executing expensive logic...");
+            
+            // This represents the processors inside the cache scope
+            return performExpensiveOperation(k);
+        });
+    }
+
+    private String performExpensiveOperation(String input) {
+        try {
+            Thread.sleep(2000); // Simulate latency (e.g., DB query or API call)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return "Processed Result for " + input;
+    }
+
+    public static void main(String[] args) {
+        MuleCacheEquivalent example = new MuleCacheEquivalent();
+
+        // First call: Will trigger the logic (Cache Miss)
+        System.out.println("Result 1: " + example.getProcessedData("user_123"));
+
+        // Second call: Will return immediately (Cache Hit)
+        System.out.println("Result 2: " + example.getProcessedData("user_123"));
+    }
+}

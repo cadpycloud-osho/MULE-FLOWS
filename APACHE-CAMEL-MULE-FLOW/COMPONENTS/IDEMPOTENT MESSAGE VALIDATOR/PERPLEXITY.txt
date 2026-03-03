@@ -1,0 +1,56 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.infinispan.InfinispanConfiguration;
+import org.apache.camel.spi.IdempotentRepository;
+import org.apache.camel.support.SynchronizationAdapter;
+import org.springframework.stereotype.Component;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Component
+public class IdempotentMessageValidatorRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Configure idempotent repository (message ID store)
+        IdempotentRepository<String> repo = getDefaultIdempotentRepository();
+        
+        // Direct equivalent of MuleSoft idempotent-message-validator
+        from("direct:idempotentValidator")
+            .routeId("Idempotent_Message_Validator")
+            .idempotentConsumer(
+                header("messageId"),  // Idempotency key (equivalent to MuleSoft's messageId)
+                repo)
+                .messageIdRepository(repo)
+                .eager(false)
+                .skipDuplicate(false)
+                .removeOnExchangeComplete(true)
+                // Process only if message is NOT duplicate
+                .process(uniqueMessageProcessor())
+                .log("Processed unique message ID: ${header.messageId}")
+            .end()
+            .log("Message completed: ${header.messageId}");
+    }
+
+    // Default in-memory idempotent repository (MuleSoft equivalent)
+    private IdempotentRepository<String> getDefaultIdempotentRepository() {
+        ConcurrentHashMap<String, Object> cache = new ConcurrentHashMap<>();
+        return new org.apache.camel.impl.SimpleIdempotentRepository<>(cache);
+    }
+
+    // Processor for unique messages only (executes when idempotent passes)
+    private Processor uniqueMessageProcessor() {
+        return exchange -> {
+            String messageId = exchange.getIn().getHeader("messageId", String.class);
+            String payload = exchange.getIn().getBody(String.class);
+            
+            // Business logic for unique messages only
+            exchange.getIn().setBody("Processed unique payload: " + payload);
+            exchange.getMessage().setHeader("processedAt", System.currentTimeMillis());
+            exchange.getMessage().setHeader("uniqueMessage", true);
+        };
+    }
+}

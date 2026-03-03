@@ -1,0 +1,55 @@
+package com.example.scattergather;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+
+@SpringBootApplication
+public class ScatterGatherApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(ScatterGatherApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(ScatterGatherApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) throws ExecutionException, InterruptedException {
+
+        logger.info("Flow started");
+
+        // Equivalent to <scatter-gather>
+        CompletableFuture<String> route1 =
+                CompletableFuture.supplyAsync(this::route1);
+
+        CompletableFuture<String> route2 =
+                CompletableFuture.supplyAsync(this::route2);
+
+        // Wait for all routes to complete
+        CompletableFuture.allOf(route1, route2).join();
+
+        // Aggregate results
+        String result1 = route1.get();
+        String result2 = route2.get();
+
+        logger.info("Aggregated Results: {}, {}", result1, result2);
+
+        logger.info("Flow completed");
+    }
+
+    private String route1() {
+        logger.info("Route 1 executing...");
+        return "Route1-Success";
+    }
+
+    private String route2() {
+        logger.info("Route 2 executing...");
+        return "Route2-Success";
+    }
+}

@@ -1,0 +1,46 @@
+package com.example.idempotentdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.HashSet;
+import java.util.Set;
+
+@SpringBootApplication
+public class IdempotentValidatorApplication implements CommandLineRunner {
+
+    // Simulates Mule ObjectStore
+    private final Set<String> processedMessageIds = new HashSet<>();
+
+    public static void main(String[] args) {
+        SpringApplication.run(IdempotentValidatorApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("Processing messages with Idempotent Validator...\n");
+
+        processMessage("ORDER-1001");
+        processMessage("ORDER-1002");
+        processMessage("ORDER-1001"); // Duplicate
+        processMessage("ORDER-1003");
+        processMessage("ORDER-1002"); // Duplicate
+    }
+
+    // Equivalent to idempotent-message-validator
+    private void processMessage(String messageId) {
+
+        if (processedMessageIds.contains(messageId)) {
+            System.out.println("Duplicate message detected. Skipping: " + messageId);
+            return;
+        }
+
+        // Store ID as processed
+        processedMessageIds.add(messageId);
+
+        // Simulate actual processing
+        System.out.println("Processing message: " + messageId);
+    }
+}

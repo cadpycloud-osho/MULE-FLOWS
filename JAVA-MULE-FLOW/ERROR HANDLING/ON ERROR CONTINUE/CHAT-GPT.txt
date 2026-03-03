@@ -1,0 +1,50 @@
+package com.example.muleconversion;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class MuleOnErrorContinueApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(MuleOnErrorContinueApplication.class, args);
+    }
+}
+
+@RestController
+class ConnectorController {
+
+    @GetMapping("/process")
+    public String executeFlow() {
+
+        try {
+            // Simulating Mule flow logic
+            System.out.println("Flow started...");
+
+            // Simulate exception
+            throw new RuntimeException("Simulated Exception in Flow");
+
+        } catch (Exception e) {
+
+            // Equivalent to logException="true"
+            System.err.println("Exception occurred: " + e.getMessage());
+            e.printStackTrace();
+
+            // Equivalent to enableNotifications="true"
+            sendNotification(e);
+
+            // Equivalent to on-error-continue
+            System.out.println("Continuing flow after handling error...");
+        }
+
+        // Flow continues normally
+        return "Flow completed successfully (Error handled and continued)";
+    }
+
+    private void sendNotification(Exception e) {
+        // Simulated notification logic (email/log/alert system etc.)
+        System.out.println("Notification sent for error: " + e.getMessage());
+    }
+}

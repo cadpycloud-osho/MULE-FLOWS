@@ -1,0 +1,163 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
+@SpringBootApplication
+@EnableAsync
+@EnableCaching
+public class CompleteMuleFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(CompleteMuleFlowApplication.class, args);
+    }
+}
+
+class AppConfig {
+    @org.springframework.context.annotation.Bean(name = "flowExecutor")
+    public Executor flowExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(15);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("mule-flow-");
+        executor.initialize();
+        return executor;
+    }
+    
+    @org.springframework.context.annotation.Bean(name = "parallelExecutor")
+    public Executor parallelExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(8);  // Higher for parallel processing
+        executor.setMaxPoolSize(20);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("parallel-foreach-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class ConnectorLoadService {
+    
+    // Main flow with both ForEach types
+    @Async("flowExecutor")
+    public void connectorLoadFlow2(String payload) {
+        System.out.println("=== connectorloadFlow2 STARTED [ID: 8a0f9926-2394-489c-8228-38156fbc7f4e] ===");
+        
+        List<String> items = generateCollection(payload);
+        
+        // Sequential ForEach
+        List<String> sequentialResults = forEachProcessing(items, "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        
+        // PARALLEL ForEach (NEW)
+        List<String> parallelResults = parallelForEachProcessing(items, "bf83a42a-a4e7-488f-b515-05734c971fec");
+        
+        System.out.println("Sequential: " + sequentialResults.size() + " | Parallel: " + parallelResults.size());
+        System.out.println("=== connectorloadFlow2 COMPLETED ===");
+    }
+    
+    /**
+     * MuleSoft <foreach doc:id="353c4823-..."/> - SEQUENTIAL
+     */
+    public List<String> forEachProcessing(List<String> collection, String foreachId) {
+        System.out.println("🔄 Sequential ForEach STARTED [ID: " + foreachId + "]");
+        List<String> results = new ArrayList<>();
+        
+        for (int i = 0; i < collection.size(); i++) {
+            String item = collection.get(i);
+            System.out.printf("SEQ [%d/%d]: %s%n", i+1, collection.size(), item);
+            String processed = processForeachItem(item, i);
+            results.add(processed);
+        }
+        return results;
+    }
+    
+    /**
+     * MuleSoft <parallel-foreach doc:id="bf83a42a-a4e7-488f-b515-05734c971fec"/>
+     * PARALLEL PROCESSING - COMPLETE EQUIVALENT
+     */
+    @Async("parallelExecutor")
+    public CompletableFuture<List<String>> parallelForEachProcessing(List<String> collection, String parallelId) {
+        System.out.println("⚡ Parallel ForEach STARTED [ID: " + parallelId + "] Collection: " + collection.size());
+        List<CompletableFuture<String>> futures = new ArrayList<>();
+        
+        // Create parallel tasks for each item (MuleSoft parallel-foreach EXACT equivalent)
+        for (int i = 0; i < collection.size(); i++) {
+            final int index = i;
+            final String item = collection.get(i);
+            
+            CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
+                System.out.printf("PARALLEL [%d/%d] on %s: %s%n", 
+                    index+1, collection.size(), Thread.currentThread().getName(), item);
+                return processParallelItem(item, index);
+            }, this.parallelExecutor());  // Use dedicated parallel executor
+            
+            futures.add(future);
+        }
+        
+        // Wait for ALL parallel tasks (MuleSoft parallel-foreach behavior)
+        CompletableFuture<Void> allFutures = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+        return allFutures.thenApply(v -> 
+            futures.stream().map(CompletableFuture::join).toList()
+        );
+    }
+    
+    @Cacheable(value = "connectorCache", key = "#input")
+    public String getCachedData(String input) {
+        System.out.println("📦 CACHE MISS: " + input);
+        try { Thread.sleep(1500); } catch (InterruptedException e) {}
+        return "cached-" + input;
+    }
+    
+    private List<String> generateCollection(String payload) {
+        return List.of("order-001", "order-002", "order-003", "order-004", "order-005");
+    }
+    
+    private String processForeachItem(String item, int index) {
+        try { Thread.sleep(800); } catch (InterruptedException e) {}
+        return "SEQ[" + index + "]:" + item.toUpperCase();
+    }
+    
+    private String processParallelItem(String item, int index) {
+        try { Thread.sleep(1200 + (index * 100)); } catch (InterruptedException e) {}
+        return "PAR[" + index + "]:" + item.toUpperCase();
+    }
+}
+
+@RestController
+class FlowController {
+    private final ConnectorLoadService service;
+    
+    public FlowController(ConnectorLoadService service) {
+        this.service = service;
+    }
+    
+    @GetMapping("/flow/complete")
+    public String triggerCompleteFlow() {
+        service.connectorLoadFlow2("batch-" + System.currentTimeMillis());
+        return "🚀 Complete Flow: Async + Cache + Sequential ForEach + Parallel ForEach";
+    }
+    
+    @PostMapping("/parallel-foreach")
+    public String triggerParallelForEach(@RequestBody List<String> items) {
+        CompletableFuture<List<String>> future = service.parallelForEachProcessing(items, 
+            "bf83a42a-a4e7-488f-b515-05734c971fec");
+        List<String> results = future.join();
+        return "⚡ Parallel ForEach: " + results.size() + " items → " + results;
+    }
+}

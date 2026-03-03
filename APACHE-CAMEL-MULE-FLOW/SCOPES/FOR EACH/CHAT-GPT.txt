@@ -1,0 +1,33 @@
+package com.example.foreach;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.List;
+
+public class ForEachRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ForEachRoute());
+        main.run(args);
+    }
+
+    public static class ForEachRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:forEachRoute")
+                .routeId("forEachRoute")
+
+                // Equivalent of <foreach>
+                .split(body())  // assumes body is a Collection/List
+                    .process(exchange -> {
+                        Object item = exchange.getIn().getBody();
+                        System.out.println("Processing item: " + item);
+                    })
+                .end();
+        }
+    }
+}

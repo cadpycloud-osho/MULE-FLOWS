@@ -1,0 +1,78 @@
+package com.example.batch;
+
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ConnectorLoadBatchApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ConnectorLoadBatchRoute());
+        main.run(args);
+    }
+
+    public static class ConnectorLoadBatchRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // ==========================
+            // Mule: connectorloadBatch_Job2
+            // ==========================
+            from("direct:connectorloadBatch_Job2")
+                .routeId("connectorloadBatch_Job2")
+                .split(body())
+                    .process(exchange -> {
+                        Object record = exchange.getIn().getBody();
+                        // Batch_Step2 Processing
+                    })
+                .end();
+
+
+            // ==========================
+            // Mule: connectorloadBatch_Job
+            // ==========================
+            from("direct:connectorloadBatch_Job")
+                .routeId("connectorloadBatch_Job")
+
+                .split(body())
+                    .process(exchange -> {
+                        Object record = exchange.getIn().getBody();
+                        // Batch_Step Processing
+                    })
+                .end()
+
+                .aggregate(constant(true), new ListAggregationStrategy())
+                    .completionSize(10)
+                    .completionTimeout(5000)
+                    .process(exchange -> {
+                        List<?> aggregated = exchange.getIn().getBody(List.class);
+                        // Batch Aggregator Processing
+                    })
+                .end();
+        }
+    }
+
+    public static class ListAggregationStrategy implements AggregationStrategy {
+
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newExchange.getIn().getBody());
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            }
+
+            List<Object> list = oldExchange.getIn().getBody(List.class);
+            list.add(newExchange.getIn().getBody());
+            return oldExchange;
+        }
+    }
+}

@@ -1,0 +1,123 @@
+package com.example.batchdemo;
+
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.configuration.annotation.JobBuilderFactory;
+import org.springframework.batch.core.configuration.annotation.StepBuilderFactory;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import java.util.List;
+
+@SpringBootApplication
+@EnableBatchProcessing
+public class ConnectorloadBatchJobApplication {
+
+    @Autowired
+    private JobBuilderFactory jobBuilderFactory;
+
+    @Autowired
+    private StepBuilderFactory stepBuilderFactory;
+
+    // --- MODEL / ITEM ---
+
+    public static class Item {
+        private String payload;
+
+        public Item(String payload) {
+            this.payload = payload;
+        }
+
+        public String getPayload() {
+            return payload;
+        }
+
+        public void setPayload(String payload) {
+            this.payload = payload;
+        }
+
+        @Override
+        public String toString() {
+            return "Item{" + "payload='" + payload + '\'' + '}';
+        }
+    }
+
+    // --- READER (simulate your records) ---
+
+    @Bean
+    public ItemReader<Item> itemReader() {
+        // In real code, replace with DB, file, queue, etc.
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> testData = List.of("record1", "record2", "record3");
+
+            @Override
+            public Item read() {
+                if (currentIndex < testData.size()) {
+                    return new Item(testData.get(currentIndex++));
+                }
+                return null; // end of input
+            }
+        };
+    }
+
+    // --- PROCESSOR (your "aggregator" logic here) ---
+
+    @Bean
+    public ItemProcessor<Item, Item> itemProcessor() {
+        return item -> {
+            // Example: "aggregate" side effects or updates
+            // In your case, replicate the batch‑aggregator behavior here
+            // (e.g., update records, collect, enrich, etc.)
+            item.setPayload("[ENRICHED] " + item.getPayload());
+            return item;
+        };
+    }
+
+    // --- WRITER (write aggregated batch of items) ---
+
+    @Bean
+    public ItemWriter<Item> itemWriter() {
+        return (List<Item> items) -> {
+            // This is where you “aggregate” and write the chunk
+            // (like the batch:aggregator's downstream)
+            System.out.println("Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+        };
+    }
+
+    // --- STEP: Batch_Step (like your <batch:step>) ---
+
+    @Bean
+    public Step batchStep() {
+        return stepBuilderFactory.get("Batch_Step")
+                .<Item, Item>chunk(10) // chunk size ≈ behavior of aggregator + forEach
+                .reader(itemReader())
+                .processor(itemProcessor())
+                .writer(itemWriter())
+                .build();
+    }
+
+    // --- JOB: connectorloadBatch_Job (equivalent of your <batch:job>) ---
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return jobBuilderFactory.get("connectorloadBatch_Job")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep())
+                .build();
+    }
+
+    // --- MAIN METHOD ---
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorloadBatchJobApplication.class, args);
+    }
+}

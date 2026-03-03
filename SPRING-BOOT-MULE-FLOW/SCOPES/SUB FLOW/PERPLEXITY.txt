@@ -1,0 +1,153 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+@SpringBootApplication
+@EnableAsync
+@EnableCaching
+public class CompleteMuleFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(CompleteMuleFlowApplication.class, args);
+    }
+}
+
+class AppConfig {
+    @org.springframework.context.annotation.Bean(name = "flowExecutor")
+    public Executor flowExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(15);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("mule-flow-");
+        executor.initialize();
+        return executor;
+    }
+    
+    @org.springframework.context.annotation.Bean(name = "parallelExecutor")
+    public Executor parallelExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(8);
+        executor.setMaxPoolSize(20);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("parallel-foreach-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class ConnectorLoadService {
+    
+    // Main flow - CALLS sub-flow
+    @Async("flowExecutor")
+    public void connectorLoadFlow2(String payload) {
+        System.out.println("=== connectorloadFlow2 STARTED [ID: 8a0f9926-2394-489c-8228-38156fbc7f4e] ===");
+        
+        List<String> items = generateCollection(payload);
+        
+        // CALL SUB-FLOW (MuleSoft sub-flow equivalent)
+        List<String> subFlowResults = connectorloadSub_Flow(items, "87bc801b-850f-40ee-a253-e6410f66ad62");
+        
+        // Continue with other processing...
+        List<String> parallelResults = parallelForEachProcessing(items, "bf83a42a-a4e7-488f-b515-05734c971fec");
+        
+        System.out.println("SubFlow results: " + subFlowResults.size() + " | Parallel: " + parallelResults.size());
+        System.out.println("=== connectorloadFlow2 COMPLETED ===");
+    }
+    
+    /**
+     * MuleSoft <sub-flow name="connectorloadSub_Flow" doc:id="87bc801b-850f-40ee-a253-e6410f66ad62"/>
+     * COMPLETE EQUIVALENT - Reusable sub-flow method
+     */
+    public List<String> connectorloadSub_Flow(List<String> inputItems, String subFlowId) {
+        System.out.println("🔄 Sub-Flow 'connectorloadSub_Flow' STARTED [ID: " + subFlowId + "]");
+        
+        List<String> subFlowResults = new ArrayList<>();
+        
+        // Sub-flow processing logic (reusable across flows)
+        for (String item : inputItems) {
+            // Sub-flow specific processing
+            String subProcessed = subFlowProcessItem(item);
+            
+            // Cache within sub-flow
+            String cachedResult = getCachedData(subProcessed);
+            subFlowResults.add("SUBFLOW[" + item + "]→" + cachedResult);
+        }
+        
+        // Sub-flow can call other components (like foreach)
+        List<String> foreachResults = forEachProcessing(inputItems.subList(0, 2), "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        subFlowResults.addAll(foreachResults);
+        
+        System.out.println("✅ Sub-Flow 'connectorloadSub_Flow' COMPLETED - " + subFlowResults.size() + " results");
+        return subFlowResults;
+    }
+    
+    // Existing methods...
+    public List<String> forEachProcessing(List<String> collection, String foreachId) {
+        System.out.println("🔄 Sequential ForEach [ID: " + foreachId + "]");
+        return collection.stream()
+            .map(item -> "SEQ:" + item.toUpperCase())
+            .toList();
+    }
+    
+    @Async("parallelExecutor")
+    public CompletableFuture<List<String>> parallelForEachProcessing(List<String> collection, String parallelId) {
+        System.out.println("⚡ Parallel ForEach [ID: " + parallelId + "]");
+        return CompletableFuture.completedFuture(
+            collection.stream().map(item -> "PAR:" + item.toUpperCase()).toList()
+        );
+    }
+    
+    @Cacheable(value = "connectorCache", key = "#input")
+    public String getCachedData(String input) {
+        System.out.println("📦 CACHE HIT/MISS: " + input);
+        try { Thread.sleep(1000); } catch (InterruptedException e) {}
+        return "SUBFLOW-CACHED:" + input;
+    }
+    
+    private String subFlowProcessItem(String item) {
+        try { Thread.sleep(500); } catch (InterruptedException e) {}
+        return item + "-SUBFLOW";
+    }
+    
+    private List<String> generateCollection(String payload) {
+        return List.of("order-001", "order-002", "order-003", "order-004");
+    }
+}
+
+@RestController
+class FlowController {
+    private final ConnectorLoadService service;
+    
+    public FlowController(ConnectorLoadService service) {
+        this.service = service;
+    }
+    
+    @GetMapping("/flow/complete")
+    public String triggerCompleteFlow() {
+        service.connectorLoadFlow2("batch-" + System.currentTimeMillis());
+        return "🚀 COMPLETE Flow: Flow → Sub-Flow → Cache → ForEach → ParallelForEach";
+    }
+    
+    @PostMapping("/sub-flow/connectorloadSub_Flow")
+    public String triggerSubFlowDirect(@RequestBody List<String> items) {
+        List<String> results = service.connectorloadSub_Flow(items, "87bc801b-850f-40ee-a253-e6410f66ad62");
+        return "✅ Sub-Flow Results: " + results.size() + " → " + results;
+    }
+}

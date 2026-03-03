@@ -1,0 +1,55 @@
+package com.example.trydemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+public class TryApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(TryApplication.class, args);
+    }
+
+    // ---------------- CONTROLLER ----------------
+    @RestController
+    @RequestMapping("/api")
+    class TryController {
+
+        private final TryService tryService;
+
+        public TryController(TryService tryService) {
+            this.tryService = tryService;
+        }
+
+        @GetMapping("/execute")
+        public String executeTryBlock() {
+            return tryService.processWithTry();
+        }
+    }
+
+    // ---------------- SERVICE ----------------
+    @Service
+    class TryService {
+
+        public String processWithTry() {
+
+            try {
+                System.out.println("Try Block Started");
+
+                // Simulate error
+                int result = 10 / 0;
+
+                return "Success: " + result;
+
+            } catch (Exception e) {
+
+                System.out.println("Error Occurred: " + e.getMessage());
+
+                // Equivalent to <on-error-continue>
+                return "Handled Error: " + e.getMessage();
+            }
+        }
+    }
+}

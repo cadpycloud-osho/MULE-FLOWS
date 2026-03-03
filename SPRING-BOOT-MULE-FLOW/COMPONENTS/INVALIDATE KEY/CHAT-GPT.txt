@@ -1,0 +1,70 @@
+package com.example.invalidatekey;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.annotation.Bean;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+@EnableCaching
+public class InvalidateKeyApplication implements CommandLineRunner {
+
+    private final ProductService productService;
+
+    public InvalidateKeyApplication(ProductService productService) {
+        this.productService = productService;
+    }
+
+    public static void main(String[] args) {
+        SpringApplication.run(InvalidateKeyApplication.class, args);
+    }
+
+    @Bean
+    public CacheManager cacheManager() {
+        return new ConcurrentMapCacheManager("products");
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("First call for ID 101 (DB call)");
+        System.out.println(productService.getProduct("101"));
+
+        System.out.println("\nSecond call for ID 101 (Cache)");
+        System.out.println(productService.getProduct("101"));
+
+        System.out.println("\nInvalidating only key 101...");
+        productService.invalidateKey("101");
+
+        System.out.println("\nCalling again for ID 101 (DB call again)");
+        System.out.println(productService.getProduct("101"));
+
+        System.out.println("\nCalling ID 102 (new key)");
+        System.out.println(productService.getProduct("102"));
+    }
+}
+
+// ======================================================
+// Service Layer
+// ======================================================
+@Service
+class ProductService {
+
+    @Cacheable(value = "products", key = "#id")
+    public String getProduct(String id) {
+        System.out.println("Fetching from database...");
+        return "Product-" + id;
+    }
+
+    // Equivalent to <ee:invalidate-key>
+    @CacheEvict(value = "products", key = "#id")
+    public void invalidateKey(String id) {
+        System.out.println("Cache cleared for key: " + id);
+    }
+}

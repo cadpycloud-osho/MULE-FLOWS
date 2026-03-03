@@ -1,0 +1,58 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FlowReferenceRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Target flow/endpoint that would be referenced
+        from("direct:targetFlow")
+            .routeId("targetFlow")
+            .log("Processing in target flow: ${body}")
+            .process(targetFlowProcessor())
+            .setBody(simple("Processed by targetFlow: ${body}"));
+
+        // Flow Reference equivalent - calls another route/endpoint
+        from("direct:flowReference")
+            .routeId("Flow_Reference")
+            .log("Before flow-ref call")
+            .to("direct:targetFlow")  // Direct equivalent of <flow-ref>
+            .log("After flow-ref call: ${body}")
+            .process(flowRefCompleteProcessor());
+
+        // Alternative dynamic flow reference
+        from("direct:dynamicFlowRef")
+            .routeId("Dynamic_Flow_Reference")
+            .process(dynamicFlowRefProcessor())
+            .toD("${header.targetFlow}")
+            .log("Dynamic flow-ref completed: ${body}");
+    }
+
+    private org.apache.camel.Processor targetFlowProcessor() {
+        return exchange -> {
+            String input = exchange.getIn().getBody(String.class);
+            exchange.getIn().setBody(input + " [targetFlow]");
+            exchange.getMessage().setHeader("flowRefCalled", true);
+        };
+    }
+
+    private org.apache.camel.Processor flowRefCompleteProcessor() {
+        return exchange -> {
+            exchange.getMessage().setHeader("flowReferenceCompleted", true);
+        };
+    }
+
+    private org.apache.camel.Processor dynamicFlowRefProcessor() {
+        return exchange -> {
+            // Set target flow name dynamically (MuleSoft flow-ref equivalent)
+            String targetFlowName = exchange.getMessage()
+                .getHeader("targetFlowName", "direct:targetFlow", String.class);
+            exchange.getMessage().setHeader("targetFlow", targetFlowName);
+        };
+    }
+}

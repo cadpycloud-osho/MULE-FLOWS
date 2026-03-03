@@ -1,0 +1,61 @@
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * A Java implementation of the Idempotent Message Validator pattern.
+ * This ensures that a message with a specific ID is only processed once.
+ */
+public class IdempotentValidator {
+
+    // Thread-safe set to store processed Message IDs (In-memory Object Store)
+    private final Set<String> processedMessageIds = Collections.synchronizedSet(new HashSet<>());
+
+    public static void main(String[] args) {
+        IdempotentValidator validator = new IdempotentValidator();
+
+        // Simulate incoming messages
+        String messageId1 = "MSG-1001";
+        String messageId2 = "MSG-1002";
+
+        System.out.println("--- Processing Messages ---");
+        
+        // First attempt for Message 1
+        validator.processMessage(messageId1, "Payload for Message 1");
+
+        // Second attempt for Message 1 (Duplicate)
+        validator.processMessage(messageId1, "Duplicate Payload for Message 1");
+
+        // First attempt for Message 2
+        validator.processMessage(messageId2, "Payload for Message 2");
+    }
+
+    /**
+     * Replicates the 'Idempotent Message Validator' behavior.
+     * * @param messageId The unique identifier (equivalent to idExpression in Mule)
+     * @param payload   The data to process
+     */
+    public void processMessage(String messageId, String payload) {
+        if (messageId == null || messageId.isEmpty()) {
+            System.err.println("Invalid Message ID. Validation failed.");
+            return;
+        }
+
+        // Logic equivalent to MuleSoft's "Object Store" check
+        if (processedMessageIds.contains(messageId)) {
+            // This replicates the 'Duplicate Message' exception/handling
+            System.out.println("[REJECTED] Duplicate message detected! ID: " + messageId);
+        } else {
+            // Mark as processed
+            processedMessageIds.add(messageId);
+            
+            // Execute Business Logic
+            executeBusinessLogic(messageId, payload);
+        }
+    }
+
+    private void executeBusinessLogic(String id, String data) {
+        System.out.println("[SUCCESS] Processing unique message: " + id + " | Content: " + data);
+    }
+}

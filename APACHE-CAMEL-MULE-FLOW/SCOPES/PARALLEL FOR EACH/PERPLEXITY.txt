@@ -1,0 +1,49 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+import java.util.Arrays;
+import java.util.List;
+
+@Component
+public class ParallelForEachRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <parallel-foreach>
+        from("direct:parallelForEach")
+            .routeId("Parallel_For_Each")
+            .log("Before parallel-foreach [doc:id=bf83a42a-a4e7-488f-b515-05734c971fec]")
+            .split(body())
+                .parallelProcessing()  // Key difference from regular foreach
+                .streaming()
+                .process(parallelForEachItemProcessor())
+                .to("direct:parallelForEachTarget")
+            .end()
+            .log("Parallel ForEach completed: ${body}");
+
+        // Parallel foreach target processing
+        from("direct:parallelForEachTarget")
+            .routeId("Parallel_ForEach_Target")
+            .delay(simple("${random(500,2000)}"))  // Simulate async work
+            .log("Parallel processing item: ${body} [Thread: ${threadName}]")
+            .setBody(simple("${body} [parallel-processed]"))
+            .process(parallelCompleteProcessor());
+    }
+
+    private org.apache.camel.Processor parallelForEachItemProcessor() {
+        return exchange -> {
+            Object item = exchange.getIn().getBody();
+            exchange.getMessage().setHeader("parallelForEachItem", item);
+            exchange.getMessage().setHeader("doc.id", "bf83a42a-a4e7-488f-b515-05734c971fec");
+        };
+    }
+
+    private org.apache.camel.Processor parallelCompleteProcessor() {
+        return exchange -> {
+            exchange.getMessage().setHeader("threadName", Thread.currentThread().getName());
+        };
+    }
+}

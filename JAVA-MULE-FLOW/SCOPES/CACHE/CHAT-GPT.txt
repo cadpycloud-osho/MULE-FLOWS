@@ -1,0 +1,51 @@
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
+
+public class MuleCachePureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleCachePureJava.class.getName());
+
+    // Simple in-memory cache
+    private static final ConcurrentHashMap<String, String> cache = new ConcurrentHashMap<>();
+
+    public static void main(String[] args) {
+
+        // Simulate multiple requests
+        processRequest("user1");
+        processRequest("user1"); // Should return cached value
+        processRequest("user2");
+    }
+
+    public static void processRequest(String key) {
+
+        logger.info("Processing request for key: " + key);
+
+        // Equivalent to <ee:cache>
+        if (cache.containsKey(key)) {
+            logger.info("Returning cached result for: " + key);
+            System.out.println("Result: " + cache.get(key));
+            return;
+        }
+
+        // Simulate expensive operation
+        String result = performExpensiveOperation(key);
+
+        // Store in cache
+        cache.put(key, result);
+
+        System.out.println("Result: " + result);
+    }
+
+    private static String performExpensiveOperation(String key) {
+
+        logger.info("Executing expensive operation for: " + key);
+
+        try {
+            Thread.sleep(2000); // Simulate delay
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        return "ProcessedDataFor_" + key;
+    }
+}

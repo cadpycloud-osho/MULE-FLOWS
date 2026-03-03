@@ -1,0 +1,57 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class TransactionTrackingRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <tracking:transaction>
+        from("direct:setTransactionId")
+            .routeId("Set_Transaction_Id")
+            .process(transactionIdProcessor())
+            .log("Transaction ID set: ${header.transactionId}");
+
+        // Alternative with custom transaction correlation
+        from("direct:transactionTracking")
+            .routeId("Transaction_Tracking")
+            .process(transactionTrackingProcessor());
+    }
+
+    private org.apache.camel.Processor transactionIdProcessor() {
+        return exchange -> {
+            // Generate/set transaction ID (tracking:transaction equivalent)
+            String transactionId = exchange.getProperty("CamelCorrelationId", String.class);
+            if (transactionId == null) {
+                transactionId = "TXN-" + exchange.getExchangeId().substring(0, 8) + 
+                               "-" + System.currentTimeMillis();
+            }
+            
+            exchange.getMessage().setHeader("transactionId", transactionId);
+            exchange.getExchange().setProperty("transactionId", transactionId);
+            exchange.getIn().setHeader("tracking.transactionId", transactionId);
+            
+            // Set transaction start time
+            exchange.getMessage().setHeader("transactionStartTime", System.currentTimeMillis());
+        };
+    }
+
+    private org.apache.camel.Processor transactionTrackingProcessor() {
+        return exchange -> {
+            // Full transaction tracking context (MuleSoft-like)
+            String txId = "TXN-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            
+            exchange.getMessage().setHeader("transactionId", txId);
+            exchange.getMessage().setHeader("doc.id", "92ba60ee-e71e-437a-8706-e72c427591d1");
+            
+            // Transaction metadata
+            exchange.getMessage().setHeader("transactionStart", System.currentTimeMillis());
+            exchange.getMessage().setHeader("routeId", exchange.getFromRouteId());
+            exchange.getMessage().setHeader("exchangeId", exchange.getExchangeId());
+        };
+    }
+}

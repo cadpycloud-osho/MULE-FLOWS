@@ -1,0 +1,66 @@
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * A Java implementation demonstrating the "Invalidate Cache" functionality.
+ * This code uses the Caffeine library, which is the high-performance 
+ * successor to Guava's cache.
+ */
+public class CacheManager {
+
+    // 1. Define the Cache (The Cache Provider in MuleSoft)
+    private final Cache<String, String> userCache = Caffeine.newBuilder()
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .maximumSize(100)
+            .build();
+
+    public static void main(String[] args) {
+        CacheManager manager = new CacheManager();
+
+        // Simulate adding data to the cache
+        manager.userCache.put("user_123", "John Doe Profile Data");
+        System.out.println("Initial Cache State: " + manager.getCacheValue("user_123"));
+
+        // 2. Perform Invalidation (Equivalent to <ee:invalidate-cache>)
+        System.out.println("--- Executing Invalidate Cache ---");
+        manager.invalidateUser("user_123");
+
+        // Verify the cache is empty
+        System.out.println("Post-Invalidation State: " + manager.getCacheValue("user_123"));
+    }
+
+    /**
+     * Logic for <ee:invalidate-cache>
+     * Replicates clearing a specific key or all keys.
+     */
+    public void invalidateUser(String userId) {
+        if (userId == null) {
+            // Equivalent to clearing the whole cache scope
+            userCache.invalidateAll();
+            System.out.println("All cache entries cleared.");
+        } else {
+            // Equivalent to clearing a specific key via an expression
+            userCache.invalidate(userId);
+            System.out.println("Invalidated cache for key: " + userId);
+        }
+    }
+
+    public String getCacheValue(String key) {
+        String val = userCache.getIfPresent(key);
+        return (val != null) ? val : "[Cache Miss/Empty]";
+    }
+}
+
+
+
+
+
+
+XML
+
+<dependency>
+    <groupId>com.github.benmanes.caffeine</groupId>
+    <artifactId>caffeine</artifactId>
+    <version>3.1.8</version>
+</dependency>

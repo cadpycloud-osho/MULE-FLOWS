@@ -1,0 +1,32 @@
+package com.example.transform;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public class TransformMessageApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new TransformRoute());
+        main.run(args);
+    }
+
+    public static class TransformRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:transformMessage")
+                .routeId("transformMessageRoute")
+
+                // Equivalent of <ee:transform> with empty DataWeave object
+                .process(exchange -> {
+                    Map<String, Object> output = new HashMap<>();
+                    exchange.getIn().setBody(output);   // Sets empty Java object {}
+                });
+        }
+    }
+}

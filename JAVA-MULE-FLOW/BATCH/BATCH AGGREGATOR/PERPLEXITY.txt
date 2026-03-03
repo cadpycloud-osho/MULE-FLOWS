@@ -1,0 +1,82 @@
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.configuration.annotation.JobBuilderFactory;
+import org.springframework.batch.core.configuration.annotation.StepBuilderFactory;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+import javax.sql.DataSource;
+import java.util.Arrays;
+import java.util.List;
+
+@Configuration
+@EnableBatchProcessing
+public class ConnectorLoadBatchJob {
+
+    @Autowired
+    private JobBuilderFactory jobBuilderFactory;
+
+    @Autowired
+    private StepBuilderFactory stepBuilderFactory;
+
+    @Bean
+    public DataSource dataSource() {
+        return new EmbeddedDatabaseBuilder()
+                .setType(EmbeddedDatabaseType.H2)
+                .addScript("/org/springframework/batch/core/schema-h2.sql")
+                .build();
+    }
+
+    @Bean
+    public DataSourceTransactionManager transactionManager(DataSource dataSource) {
+        return new DataSourceTransactionManager(dataSource);
+    }
+
+    // Example input data; replace with your actual reader (e.g., from file/queue)
+    @Bean
+    public ItemReader<String> reader() {
+        return new ListItemReader<>(Arrays.asList("record1", "record2", "record3", "record4"));
+    }
+
+    @Bean
+    public ItemProcessor<String, String> processor() {
+        return item -> item;  // Identity processing; add your logic here
+    }
+
+    @Bean
+    public ItemWriter<String> writer() {
+        return items -> {
+            // Simulate aggregation: process collected chunk as a batch
+            System.out.println("Aggregated batch records: " + items);
+            // Add your bulk write logic (e.g., to DB/API)
+        };
+    }
+
+    @Bean
+    public Step batchStep() {
+        return stepBuilderFactory.get("Batch_Step")
+                .<String, String>chunk(100)  // Chunk size mimics Mule batch block/aggregator size
+                .reader(reader())
+                .processor(processor())
+                .writer(writer())
+                .build();
+    }
+
+    @Bean
+    public Job connectorloadBatch_Job() {
+        return jobBuilderFactory.get("connectorloadBatch_Job")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep())
+                .build();
+    }
+}

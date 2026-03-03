@@ -1,0 +1,46 @@
+package com.example.loadbalancer;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class RoundRobinRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new RoundRobinRoute());
+        main.run(args);
+    }
+
+    public static class RoundRobinRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:roundRobinRoute")
+                .routeId("roundRobinRoute")
+
+                // Logger before Round Robin
+                .log("INFO: Starting Round Robin processing...")
+
+                // Equivalent of <round-robin>
+                .loadBalance()
+                    .roundRobin()
+                    .to("direct:processor1", "direct:processor2", "direct:processor3")
+                .end()
+
+                // Logger after Round Robin
+                .log("INFO: Round Robin processing completed");
+
+
+            // Example processor routes
+            from("direct:processor1")
+                .log("Processed by processor1: ${body}");
+
+            from("direct:processor2")
+                .log("Processed by processor2: ${body}");
+
+            from("direct:processor3")
+                .log("Processed by processor3: ${body}");
+        }
+    }
+}

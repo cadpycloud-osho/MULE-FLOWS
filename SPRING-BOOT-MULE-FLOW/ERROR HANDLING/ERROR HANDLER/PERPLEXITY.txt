@@ -1,0 +1,61 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class ErrorHandlerApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(ErrorHandlerApp.class, args);
+	}
+}
+
+// Example "connector" or service that may fail
+@RestController
+class ConnectorLoadController {
+
+	private static final Logger log = LoggerFactory.getLogger(ConnectorLoadController.class);
+
+	@GetMapping("/trigger-connector-load")
+	public String triggerConnectorLoad() {
+		// Simulate a failure that should be caught by the "connectorloadError_Handler"
+		boolean simulateFailure = true;
+		if (simulateFailure) {
+			throw new ConnectorLoadException("Simulated connector load error");
+		}
+		return "Connector load successful";
+	}
+}
+
+// Custom exception type representing the "connectorload" error
+class ConnectorLoadException extends RuntimeException {
+	public ConnectorLoadException(String message) {
+		super(message);
+	}
+}
+
+// This is the equivalent of:
+// <error-handler name="connectorloadError_Handler" ... />
+@RestControllerAdvice
+class ConnectorLoadErrorHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(ConnectorLoadErrorHandler.class);
+
+	@ExceptionHandler(ConnectorLoadException.class)
+	public String handleConnectorLoadError(ConnectorLoadException ex) {
+		log.error("connectorloadError_Handler: handled connector load error: {}", ex.getMessage());
+		// In Mule you might:
+		//  - set a custom error payload
+		//  - route to another flow
+		//  - call a retry / fallback
+		return "{\"error\":\"CONNECTOR_LOAD_ERROR\",\"message\":\"" +
+			   ex.getMessage() + "\"}";
+	}
+}

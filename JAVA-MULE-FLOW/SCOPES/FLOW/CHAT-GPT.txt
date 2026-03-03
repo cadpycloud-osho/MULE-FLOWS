@@ -1,0 +1,24 @@
+public class MuleFlowPureJava {
+
+    public static void main(String[] args) {
+
+        System.out.println("Main started");
+
+        // Calling the flow (like flow-ref)
+        connectorloadFlow2();
+
+        System.out.println("Main completed");
+    }
+
+    // Equivalent to: <flow name="connectorloadFlow2">
+    public static void connectorloadFlow2() {
+
+        System.out.println("Executing connectorloadFlow2...");
+
+        // Add processors here (logger, choice, etc.)
+        // Example:
+        System.out.println("Flow logic goes here");
+
+        System.out.println("connectorloadFlow2 completed");
+    }
+}

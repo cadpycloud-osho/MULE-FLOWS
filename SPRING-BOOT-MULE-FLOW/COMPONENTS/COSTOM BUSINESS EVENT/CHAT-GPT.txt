@@ -1,0 +1,85 @@
+package com.example.trackingdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@SpringBootApplication
+public class CustomEventApplication implements CommandLineRunner {
+
+    private final ApplicationEventPublisher publisher;
+
+    public CustomEventApplication(ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
+    }
+
+    public static void main(String[] args) {
+        SpringApplication.run(CustomEventApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("Triggering Custom Business Event...");
+
+        // Publish custom event
+        BusinessEvent event = new BusinessEvent(
+                this,
+                UUID.randomUUID().toString(),
+                "ORDER_CREATED",
+                "Order successfully processed",
+                LocalDateTime.now()
+        );
+
+        publisher.publishEvent(event);
+    }
+
+    // ================================================
+    // Custom Business Event Class
+    // ================================================
+    static class BusinessEvent extends ApplicationEvent {
+
+        private final String eventId;
+        private final String eventType;
+        private final String message;
+        private final LocalDateTime timestamp;
+
+        public BusinessEvent(Object source,
+                             String eventId,
+                             String eventType,
+                             String message,
+                             LocalDateTime timestamp) {
+            super(source);
+            this.eventId = eventId;
+            this.eventType = eventType;
+            this.message = message;
+            this.timestamp = timestamp;
+        }
+
+        public String getEventId() { return eventId; }
+        public String getEventType() { return eventType; }
+        public String getMessage() { return message; }
+        public LocalDateTime getTimestamp() { return timestamp; }
+    }
+
+    // ================================================
+    // Event Listener (Handles the Custom Event)
+    // ================================================
+    @EventListener
+    public void handleBusinessEvent(BusinessEvent event) {
+
+        // Structured business logging
+        System.out.println("==== CUSTOM BUSINESS EVENT RECEIVED ====");
+        System.out.println("Event ID    : " + event.getEventId());
+        System.out.println("Event Type  : " + event.getEventType());
+        System.out.println("Message     : " + event.getMessage());
+        System.out.println("Timestamp   : " + event.getTimestamp());
+        System.out.println("=========================================");
+    }
+}

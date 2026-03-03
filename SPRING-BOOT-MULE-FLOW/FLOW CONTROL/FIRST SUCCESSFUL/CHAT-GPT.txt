@@ -1,0 +1,79 @@
+package com.example.firstsuccessful;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class FirstSuccessfulApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(FirstSuccessfulApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(FirstSuccessfulApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        logger.info("Flow started");
+
+        try {
+
+            executeFirstSuccessful();
+
+        } catch (Exception e) {
+            logger.error("All routes failed", e);
+        }
+
+        logger.info("Flow completed");
+    }
+
+    // Equivalent to <first-successful>
+    private void executeFirstSuccessful() throws Exception {
+
+        Exception lastException = null;
+
+        for (int i = 1; i <= 3; i++) {
+
+            try {
+                switch (i) {
+                    case 1:
+                        route1();
+                        return;   // stop on first success
+                    case 2:
+                        route2();
+                        return;
+                    case 3:
+                        route3();
+                        return;
+                }
+            } catch (Exception e) {
+                logger.warn("Route {} failed. Trying next...", i);
+                lastException = e;
+            }
+        }
+
+        // If all routes fail → throw error
+        throw lastException;
+    }
+
+    private void route1() {
+        logger.info("Trying Route 1");
+        throw new RuntimeException("Route 1 failed");
+    }
+
+    private void route2() {
+        logger.info("Trying Route 2");
+        // SUCCESS here
+        logger.info("Route 2 succeeded");
+    }
+
+    private void route3() {
+        logger.info("Trying Route 3");
+        throw new RuntimeException("Route 3 failed");
+    }
+}

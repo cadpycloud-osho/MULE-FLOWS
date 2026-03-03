@@ -1,0 +1,27 @@
+package com.example.subflow;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ConnectorLoadSubFlowApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ConnectorLoadSubFlowRoute());
+        main.run(args);
+    }
+
+    public static class ConnectorLoadSubFlowRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of <sub-flow name="connectorloadSub_Flow">
+            from("direct:connectorloadSub_Flow")
+                .routeId("connectorloadSub_FlowRoute")
+
+                // Add sub-flow processing logic here
+                .log("Executing connectorloadSub_Flow: ${body}");
+        }
+    }
+}

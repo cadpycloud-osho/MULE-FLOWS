@@ -1,0 +1,56 @@
+import java.util.logging.Logger;
+
+public class MuleFirstSuccessfulPureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleFirstSuccessfulPureJava.class.getName());
+
+    public static void main(String[] args) {
+
+        logger.info("Flow started before first-successful");
+
+        boolean success = false;
+
+        // Equivalent to <first-successful>
+        try {
+            route1();
+            success = true;
+        } catch (Exception e1) {
+            logger.info("Route1 failed: " + e1.getMessage());
+
+            try {
+                route2();
+                success = true;
+            } catch (Exception e2) {
+                logger.info("Route2 failed: " + e2.getMessage());
+
+                try {
+                    route3();
+                    success = true;
+                } catch (Exception e3) {
+                    logger.info("Route3 failed: " + e3.getMessage());
+                }
+            }
+        }
+
+        if (!success) {
+            throw new RuntimeException("All routes failed in first-successful");
+        }
+
+        logger.info("Flow completed after first-successful");
+    }
+
+    // Simulated route 1 (fails)
+    private static void route1() {
+        throw new RuntimeException("Route1 Exception");
+    }
+
+    // Simulated route 2 (succeeds)
+    private static void route2() {
+        logger.info("Route2 executed successfully");
+    }
+
+    // Simulated route 3
+    private static void route3() {
+        logger.info("Route3 executed successfully");
+    }
+}

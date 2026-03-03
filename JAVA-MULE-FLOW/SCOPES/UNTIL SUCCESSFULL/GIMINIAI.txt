@@ -1,0 +1,55 @@
+import java.util.logging.Logger;
+
+public class MuleUntilSuccessfulEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleUntilSuccessfulEquivalent.class.getName());
+
+    public void executeWithRetries() throws Exception {
+        int maxRetries = 5;
+        int currentAttempt = 0;
+        boolean success = false;
+
+        /* * This block represents <until-successful>
+         */
+        while (currentAttempt < maxRetries && !success) {
+            try {
+                currentAttempt++;
+                logger.info("Attempt " + currentAttempt + " of " + maxRetries);
+                
+                // This represents the processors inside the until-successful scope
+                performFlakyOperation();
+                
+                // If the line above doesn't throw an exception, we mark success
+                success = true;
+                logger.info("Operation succeeded on attempt " + currentAttempt);
+
+            } catch (Exception e) {
+                logger.warning("Attempt " + currentAttempt + " failed: " + e.getMessage());
+                
+                // Optional: In Mule, you can configure 'millisBetweenRetries'
+                // Thread.sleep(1000); 
+
+                if (currentAttempt >= maxRetries) {
+                    logger.severe("All retry attempts exhausted.");
+                    throw new Exception("MULE:RETRY_EXHAUSTED - Logic failed after " + maxRetries + " attempts", e);
+                }
+            }
+        }
+    }
+
+    private void performFlakyOperation() throws Exception {
+        // Simulating a failure for the first 2 attempts
+        if (Math.random() > 0.3) { 
+            throw new Exception("Connection Timeout");
+        }
+        System.out.println("Processing data successfully...");
+    }
+
+    public static void main(String[] args) {
+        try {
+            new MuleUntilSuccessfulEquivalent().executeWithRetries();
+        } catch (Exception e) {
+            System.err.println("Final Result: " + e.getMessage());
+        }
+    }
+}

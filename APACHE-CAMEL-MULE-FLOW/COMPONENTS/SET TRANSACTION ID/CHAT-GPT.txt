@@ -1,0 +1,33 @@
+package com.example.transaction;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.UUID;
+
+public class TransactionTrackingApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new TransactionRoute());
+        main.run(args);
+    }
+
+    public static class TransactionRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:setTransactionId")
+                .routeId("setTransactionIdRoute")
+
+                // Equivalent of <tracking:transaction>
+                .process(exchange -> {
+                    String transactionId = UUID.randomUUID().toString();
+                    exchange.setProperty("transactionId", transactionId);
+                })
+
+                .log("Transaction Id: ${exchangeProperty.transactionId}");
+        }
+    }
+}

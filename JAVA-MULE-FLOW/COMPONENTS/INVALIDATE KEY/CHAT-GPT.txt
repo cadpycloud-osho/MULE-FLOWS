@@ -1,0 +1,50 @@
+package com.example.cache;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+@SpringBootApplication
+@RestController
+public class InvalidateKeyApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(InvalidateKeyApplication.class, args);
+    }
+
+    // Cache Store (Equivalent to Mule Cache Scope)
+    private ConcurrentHashMap<String, String> cacheStore = new ConcurrentHashMap<>();
+
+
+    // Add to Cache
+    @PostMapping("/cache")
+    public String addCache(@RequestParam String key, @RequestParam String value) {
+        cacheStore.put(key, value);
+        return "Cached successfully";
+    }
+
+
+    // Get from Cache
+    @GetMapping("/cache")
+    public String getCache(@RequestParam String key) {
+        return cacheStore.getOrDefault(key, "Cache not found");
+    }
+
+
+    /**
+     * Mule Equivalent:
+     * <ee:invalidate-key/>
+     */
+    @DeleteMapping("/cache/key")
+    public String invalidateKey(@RequestParam String key) {
+
+        if (cacheStore.containsKey(key)) {
+            cacheStore.remove(key);
+            return "Cache invalidated for key: " + key;
+        }
+
+        return "Key not found in cache";
+    }
+}

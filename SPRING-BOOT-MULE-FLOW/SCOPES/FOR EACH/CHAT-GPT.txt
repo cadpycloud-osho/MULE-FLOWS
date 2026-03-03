@@ -1,0 +1,62 @@
+package com.example.foreachdemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Arrays;
+import java.util.ArrayList;
+
+@SpringBootApplication
+public class ForEachApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ForEachApplication.class, args);
+    }
+
+    // ---------------- CONTROLLER ----------------
+    @RestController
+    @RequestMapping("/api")
+    class ForEachController {
+
+        private final ForEachService service;
+
+        public ForEachController(ForEachService service) {
+            this.service = service;
+        }
+
+        @GetMapping("/foreach")
+        public List<String> executeForEach() {
+
+            // Example payload (like Mule payload)
+            List<String> payload = Arrays.asList("Item1", "Item2", "Item3");
+
+            return service.processItems(payload);
+        }
+    }
+
+    // ---------------- SERVICE ----------------
+    @Service
+    class ForEachService {
+
+        public List<String> processItems(List<String> items) {
+
+            List<String> result = new ArrayList<>();
+
+            // Equivalent to Mule <foreach>
+            for (String item : items) {
+
+                System.out.println("Processing: " + item);
+
+                // Simulate processing logic
+                String processed = "Processed-" + item;
+
+                result.add(processed);
+            }
+
+            return result;
+        }
+    }
+}

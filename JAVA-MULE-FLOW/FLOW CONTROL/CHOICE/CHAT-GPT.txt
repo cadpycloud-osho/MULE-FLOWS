@@ -1,0 +1,30 @@
+import java.util.logging.Logger;
+
+public class MuleChoicePureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleChoicePureJava.class.getName());
+
+    public static void main(String[] args) {
+
+        System.out.println("Flow started...");
+
+        // Simulated input value (change this to test)
+        String value = "yes";
+
+        // Equivalent to <choice>
+        if (value != null && value.equalsIgnoreCase("yes")) {
+
+            // <when>
+            logger.info("WHEN condition matched. Value is YES.");
+            System.out.println("When block executed");
+
+        } else {
+
+            // <otherwise>
+            logger.info("OTHERWISE block executed.");
+            System.out.println("Otherwise block executed");
+        }
+
+        System.out.println("Flow completed.");
+    }
+}

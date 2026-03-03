@@ -1,0 +1,53 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ParseTemplateRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <parse-template>
+        from("direct:parseTemplate")
+            .routeId("Parse_Template")
+            .log("Parsing template before: ${header.template}")
+            .process(parseTemplateProcessor())
+            .log("Template parsed result: ${body}");
+
+        // Alternative with velocity template engine
+        from("direct:velocityTemplate")
+            .routeId("Velocity_Parse_Template")
+            .to("velocity:template.vm?contentCache=false")
+            .log("Velocity template result: ${body}");
+    }
+
+    private org.apache.camel.Processor parseTemplateProcessor() {
+        return exchange -> {
+            String template = exchange.getIn().getHeader("template", String.class);
+            String target = exchange.getIn().getHeader("target", String.class);
+            
+            if (template == null || template.trim().isEmpty()) {
+                exchange.getIn().setBody(exchange.getIn().getBody());
+                return;
+            }
+            
+            // Parse template with MuleSoft-like behavior
+            // Supports ${var} syntax (Simple language)
+            String parsed = exchange.getContext()
+                .resolveLanguage("simple")
+                .createExpression(template)
+                .evaluate(exchange, String.class);
+            
+            if (target != null) {
+                exchange.getIn().setHeader(target, parsed);
+            } else {
+                exchange.getIn().setBody(parsed);
+            }
+            
+            exchange.getMessage().setHeader("templateParsed", true);
+        };
+    }
+}

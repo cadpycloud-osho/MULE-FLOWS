@@ -1,0 +1,174 @@
+import java.util.*;
+import java.util.concurrent.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class ConnectorLoadFlow2 implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConnectorLoadFlow2.class);
+    
+    private int counter = 0;
+    private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
+    
+    // Infrastructure
+    private final ExecutorService asyncExecutor = Executors.newFixedThreadPool(4);
+    private final ExecutorService routeExecutor = Executors.newFixedThreadPool(8);
+    private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService cacheCleaner = Executors.newScheduledThreadPool(1);
+    private static final long CACHE_TTL_SECONDS = 30;
+    
+    public static void main(String[] args) {
+        ConnectorLoadFlow2 flow = new ConnectorLoadFlow2();
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(flow, 0, 2, TimeUnit.SECONDS);
+        flow.cacheCleaner.scheduleAtFixedRate(flow::cleanupExpiredCache, 10, 10, TimeUnit.SECONDS);
+        
+        LOGGER.info("=== connectorloadFlow2 with TRY SCOPE STARTED ===");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            scheduler.shutdown();
+            flow.asyncExecutor.shutdown();
+            flow.routeExecutor.shutdown();
+            flow.cacheCleaner.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        String flowExecutionId = String.format("flow2-%04d", counter);
+        
+        LOGGER.info("=== {} MAIN FLOW execution START ===", flowExecutionId);
+        
+        try {
+            executeMainFlowSequence(flowExecutionId);
+            LOGGER.info("{} MAIN FLOW COMPLETED SUCCESSFULLY", flowExecutionId);
+        } catch (Exception e) {
+            LOGGER.error("{} MAIN FLOW FAILED: {}", flowExecutionId, e.getMessage(), e);
+        }
+    }
+    
+    // === MAIN FLOW SEQUENCE ===
+    private void executeMainFlowSequence(String executionId) {
+        logEntry(executionId);
+        foreachRouter(executionId);
+        parallelForEachRouter(executionId);
+        callSubFlow(executionId, "input-payload-" + counter);
+        
+        // NEW: TRY SCOPE (with nested error handling)
+        tryScope(executionId);
+        
+        choiceRouter(executionId);
+        firstSuccessfulRouter(executionId);
+        roundRobinRouter(executionId);
+        scatterGatherRouter(executionId);
+        asyncProcessing(executionId);
+        cacheProcessing(executionId);
+    }
+    
+    // === TRY SCOPE (NEW) ===
+    private void tryScope(String executionId) {
+        LOGGER.info("{}: === TRY SCOPE START ===", executionId);
+        
+        try {
+            // TRY block - child processors
+            tryStep1(executionId);
+            tryStep2(executionId);
+            
+            // Simulate occasional failure (50% chance)
+            if (counter % 2 == 0) {
+                LOGGER.info("{}: TRY - About to fail step 3", executionId);
+                tryStep3Fail(executionId); // This will throw
+            } else {
+                tryStep3Success(executionId);
+            }
+            
+            LOGGER.info("{}: TRY SCOPE - ALL STEPS SUCCEEDED", executionId);
+            
+        } catch (Exception e) {
+            // Local error handler within TRY scope (isolated from parent)
+            LOGGER.warn("{}: TRY SCOPE - CAUGHT ERROR: {} - Continuing flow", executionId, e.getMessage());
+            LOGGER.info("{}: TRY SCOPE - Local error handler executed", executionId);
+            // Flow continues after try scope (no propagation)
+        }
+        
+        LOGGER.info("{}: === TRY SCOPE END (continued) ===", executionId);
+    }
+    
+    private void tryStep1(String id) { 
+        LOGGER.info("  TRY Step 1: Database connection"); 
+        // Simulate work
+    }
+    
+    private void tryStep2(String id) { 
+        LOGGER.info("  TRY Step 2: API validation"); 
+    }
+    
+    private void tryStep3Success(String id) { 
+        LOGGER.info("  TRY Step 3: Business logic SUCCESS"); 
+    }
+    
+    private void tryStep3Fail(String id) {
+        throw new RuntimeException("TRY SCOPE: Simulated API timeout error");
+    }
+    
+    // === PREVIOUS COMPONENTS ===
+    private void logEntry(String id) { LOGGER.info("MAIN FLOW ENTRY: {}", id); }
+    private void foreachRouter(String id) { LOGGER.info("{}: REGULAR ForEach", id); }
+    private void parallelForEachRouter(String id) { LOGGER.info("{}: PARALLEL ForEach", id); }
+    
+    private String callSubFlow(String executionId, String inputPayload) {
+        LOGGER.info("{}: CALLING SUB-FLOW", executionId);
+        return "subflow-result";
+    }
+    
+    private void choiceRouter(String id) { 
+        LOGGER.info("{}: {} branch", id, (counter % 2 == 0) ? "WHEN" : "OTHERWISE"); 
+    }
+    private void firstSuccessfulRouter(String id) { LOGGER.info("{}: First successful", id); }
+    private void roundRobinRouter(String id) { 
+        LOGGER.info("{}: Round-robin {}", id, getRoundRobinProcessor()); 
+    }
+    private String getRoundRobinProcessor() { 
+        return Arrays.asList("API1", "API2").get(roundRobinIndex.getAndIncrement() % 2); 
+    }
+    private void scatterGatherRouter(String id) { LOGGER.info("{}: Scatter-gather", id); }
+    private void asyncProcessing(String id) { /* Fire-and-forget */ }
+    private void cacheProcessing(String id) {
+        String key = "flow2-" + (counter % 3);
+        String result = getFromCache(key);
+        if (result == null) {
+            result = "computed-" + id;
+            putInCache(key, result);
+        }
+    }
+    
+    // Cache infrastructure
+    private String getFromCache(String key) {
+        CacheEntry entry = cache.get(key);
+        return (entry != null && !isExpired(entry)) ? entry.value : null;
+    }
+    private void putInCache(String key, String value) {
+        cache.put(key, new CacheEntry(value, System.currentTimeMillis()));
+    }
+    private boolean isExpired(CacheEntry entry) {
+        return (System.currentTimeMillis() - entry.timestamp) > (CACHE_TTL_SECONDS * 1000);
+    }
+    private void cleanupExpiredCache() {
+        cache.entrySet().removeIf(entry -> isExpired(entry.getValue()));
+    }
+    
+    private static class CacheEntry {
+        final String value;
+        final long timestamp;
+        CacheEntry(String value, long timestamp) {
+            this.value = value;
+            this.timestamp = timestamp;
+        }
+    }
+}

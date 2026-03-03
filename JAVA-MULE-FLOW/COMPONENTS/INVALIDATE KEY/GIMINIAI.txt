@@ -1,0 +1,48 @@
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+
+/**
+ * Java implementation of the 'Invalidate Key' pattern from MuleSoft.
+ * This class simulates an Object Store where keys can be added and 
+ * specifically invalidated (removed).
+ */
+public class ObjectStoreManager {
+
+    // The "Object Store" (Thread-safe to prevent data corruption)
+    private final Map<String, String> objectStore = new ConcurrentHashMap<>();
+
+    public static void main(String[] args) {
+        ObjectStoreManager manager = new ObjectStoreManager();
+
+        // 1. Initial State: Store some keys (like a Cache or Object Store)
+        manager.objectStore.put("session_45", "User_Data_Active");
+        manager.objectStore.put("transaction_99", "Pending_Status");
+
+        System.out.println("Current Store Size: " + manager.objectStore.size());
+        System.out.println("Key 'session_45' exists: " + manager.objectStore.containsKey("session_45"));
+
+        // 2. The <ee:invalidate-key> equivalent
+        System.out.println("\n--- Executing Invalidate Key: 'session_45' ---");
+        manager.invalidateKey("session_45");
+
+        // 3. Final State Verification
+        System.out.println("Key 'session_45' exists: " + manager.objectStore.containsKey("session_45"));
+        System.out.println("Key 'transaction_99' remains: " + manager.objectStore.containsKey("transaction_99"));
+        System.out.println("Final Store Size: " + manager.objectStore.size());
+    }
+
+    /**
+     * Logic for <ee:invalidate-key>
+     * Replicates removing a specific key-value pair from the store.
+     * * @param key The key to be invalidated
+     */
+    public void invalidateKey(String key) {
+        if (key != null && objectStore.containsKey(key)) {
+            // This is the direct Java equivalent of <ee:invalidate-key>
+            objectStore.remove(key);
+            System.out.println("[SUCCESS] Key '" + key + "' has been invalidated.");
+        } else {
+            System.out.println("[SKIP] Key '" + key + "' was not found or already invalid.");
+        }
+    }
+}

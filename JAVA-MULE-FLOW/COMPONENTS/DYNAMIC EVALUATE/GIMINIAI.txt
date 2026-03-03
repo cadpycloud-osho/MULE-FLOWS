@@ -1,0 +1,119 @@
+import org.mule.runtime.api.metadata.TypedValue;
+import org.mule.runtime.batch.api.BatchManager;
+import org.mule.runtime.batch.api.JobInstance;
+import org.mule.runtime.batch.api.definition.BatchJobDefinition;
+import org.mule.runtime.batch.api.definition.BatchStepDefinition;
+import org.mule.runtime.api.notification.NotificationService;
+import org.mule.runtime.api.el.ExpressionManager; // For dynamic evaluation
+import org.mule.runtime.core.api.el.ExpressionContext;
+import java.util.Collections;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Consolidated Java implementation for:
+ * 1. Batch_Job (Step1)
+ * 2. connectorloadBatch_Job2
+ * 3. connectorloadBatch_Job (with Aggregator)
+ * 4. Custom Business Event Tracking
+ * 5. Dynamic Evaluate (ee:dynamic-evaluate) logic
+ */
+public class FullMuleBatchConverter {
+
+    private final BatchManager batchManager;
+    private final NotificationService notificationService;
+    private final ExpressionManager expressionManager;
+
+    public FullMuleBatchConverter(BatchManager batchManager, 
+                                  NotificationService notificationService, 
+                                  ExpressionManager expressionManager) {
+        this.batchManager = batchManager;
+        this.notificationService = notificationService;
+        this.expressionManager = expressionManager;
+    }
+
+    /**
+     * Job 1: Processes Batch_Step1
+     */
+    public void executeJob1(List<Object> payload) {
+        BatchStepDefinition step1 = BatchStepDefinition.builder("Batch_Step1")
+            .withProcessCallback(item -> {
+                trackBusinessEvent("Step1_Processed", "RecordID", item.getId());
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job1 = BatchJobDefinition.builder("Batch_Job_1")
+            .withSteps(Collections.singletonList(step1))
+            .build();
+
+        runJob(job1, payload);
+    }
+
+    /**
+     * Job 2: connectorloadBatch_Job2
+     */
+    public void executeJob2(List<Object> payload) {
+        BatchStepDefinition step2 = BatchStepDefinition.builder("Batch_Step2")
+            .withProcessCallback(item -> item)
+            .build();
+
+        BatchJobDefinition job2 = BatchJobDefinition.builder("connectorloadBatch_Job2")
+            .withSteps(Collections.singletonList(step2))
+            .build();
+
+        runJob(job2, payload);
+    }
+
+    /**
+     * Job 3: connectorloadBatch_Job (Aggregator + Dynamic Evaluate)
+     */
+    public void executeConnectorLoadJob(List<Object> payload, String dynamicScript) {
+        BatchStepDefinition step = BatchStepDefinition.builder("Batch_Step")
+            .withProcessCallback(item -> {
+                // Equivalent to <ee:dynamic-evaluate>
+                // We evaluate a script dynamically for each record
+                Object evaluatedResult = evaluateScript(dynamicScript, item.getPayload().getValue());
+                
+                // Update the item payload with the evaluated result
+                item.setPayload(new TypedValue<>(evaluatedResult, Object.class));
+                return item;
+            })
+            .withAggregator(records -> {
+                trackBusinessEvent("Batch_Aggregated", "BlockSize", String.valueOf(records.size()));
+                System.out.println("Processing bulk block of " + records.size() + " records");
+            })
+            .build();
+
+        BatchJobDefinition job = BatchJobDefinition.builder("connectorloadBatch_Job")
+            .withSteps(Collections.singletonList(step))
+            .build();
+
+        runJob(job, payload);
+    }
+
+    /**
+     * Implementation of <ee:dynamic-evaluate>
+     */
+    private Object evaluateScript(String script, Object contextPayload) {
+        try {
+            // Evaluates the script using the provided record as the 'payload' context
+            return expressionManager.evaluate(script, TypedValue.of(contextPayload)).getValue();
+        } catch (Exception e) {
+            System.err.println("Error during dynamic evaluation: " + e.getMessage());
+            return contextPayload;
+        }
+    }
+
+    private void trackBusinessEvent(String eventName, String key, String value) {
+        Map<String, String> properties = new HashMap<>();
+        properties.put(key, value);
+        System.out.println("EVENT TRACKED: " + eventName + " | Data: " + properties);
+    }
+
+    private void runJob(BatchJobDefinition definition, List<Object> payload) {
+        JobInstance instance = batchManager.createJobInstance(definition);
+        instance.process(new TypedValue<>(payload, List.class));
+    }
+}

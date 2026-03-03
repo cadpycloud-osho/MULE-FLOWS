@@ -1,0 +1,74 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+import java.util.regex.Pattern;
+
+@SpringBootApplication
+public class ParseTemplateApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(ParseTemplateApp.class, args);
+	}
+}
+
+@RestController
+class ParseTemplateController {
+
+	// Mimics Mule <parse-template>:
+	// Template string with placeholders like #{payload.key} or #{var.header}
+	// Input: { "template": "Hello #{payload.name}, you are #{payload.age} years old." }
+	// Body: a JSON/map payload
+	@PostMapping("/parse-template")
+	public String parseTemplate(@RequestBody ParseTemplateRequest request) {
+		if (request.getTemplate() == null || request.getPayload() == null) {
+			return "";
+		}
+		return new TemplateParser().parse(request.getTemplate(), request.getPayload());
+	}
+
+	public static class ParseTemplateRequest {
+		private String template;
+		private Map<String, Object> payload;
+
+		public String getTemplate() { return template; }
+		public void setTemplate(String template) { this.template = template; }
+
+		public Map<String, Object> getPayload() { return payload; }
+		public void setPayload(Map<String, Object> payload) { this.payload = payload; }
+	}
+}
+
+class TemplateParser {
+
+	// Simple regex that matches #{...} expressions
+	private static final Pattern PLACEHOLDER_PATTERN =
+		Pattern.compile("\\#\\{([^}]+)\\}");
+
+	/**
+	 * Parse a template string by replacing placeholders like #{payload.key} with their values.
+	 * Example: template = "Hello #{payload.name}!" -> "Hello John!"
+	 */
+	public String parse(String template, Map<String, Object> context) {
+		return PLACEHOLDER_PATTERN
+			.matcher(template)
+			.replaceAll(match -> {
+				String key = match.group(1); // e.g. payload.name
+				return resolveValue(key, context).toString();
+			});
+	}
+
+	/**
+	 * Resolve a key like "payload.name" into a value from the context map.
+	 * For now it assumes flat keys; in real Mule you can extend this to nested paths.
+	 */
+	private Object resolveValue(String key, Map<String, Object> context) {
+		// You can enhance this to support .‑notation (payload.name, vars.key, etc.)
+		return context.getOrDefault(key, "<" + key + "?>");
+	}
+}

@@ -1,0 +1,136 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+
+@SpringBootApplication
+@EnableAsync
+@EnableCaching
+public class CompleteMuleFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(CompleteMuleFlowApplication.class, args);
+    }
+}
+
+class AppConfig {
+    @org.springframework.context.annotation.Bean(name = "flowExecutor")
+    public Executor flowExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(15);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("mule-flow-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class ConnectorLoadService {
+    
+    // COMPLETE Flow with enhanced ForEach processing
+    @Async("flowExecutor")
+    public void connectorLoadFlow2(String payload) {
+        System.out.println("=== connectorloadFlow2 STARTED [ID: 8a0f9926-2394-489c-8228-38156fbc7f4e] ===");
+        
+        List<String> items = generateCollection(payload);
+        List<String> results = forEachProcessing(items, "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        
+        System.out.println("Flow results: " + results);
+        System.out.println("=== connectorloadFlow2 COMPLETED ===");
+    }
+    
+    /** 
+     * MuleSoft <foreach doc:id="353c4823-8747-4f5a-bfb9-d15c18f59446"/> 
+     * DIRECT EQUIVALENT - Enhanced implementation
+     */
+    public List<String> forEachProcessing(List<String> collection, String foreachId) {
+        System.out.println("🔄 For Each STARTED [ID: " + foreachId + "] Collection size: " + collection.size());
+        List<String> results = new ArrayList<>();
+        
+        // MuleSoft ForEach EXACT equivalent with counter tracking
+        for (int i = 0; i < collection.size(); i++) {
+            String item = collection.get(i);
+            
+            // MuleSoft %index% variable equivalent
+            int index = i;
+            int counter = index + 1;
+            int total = collection.size();
+            
+            System.out.printf("ForEach [%d/%d]: Processing '%s'%n", counter, total, item);
+            
+            // Individual item processing (components inside <foreach>)
+            String processed = processForeachItem(item, index);
+            results.add(processed);
+            
+            // Cache per-item if needed
+            cacheItem(item, processed);
+        }
+        
+        System.out.println("✅ For Each COMPLETED - Processed " + results.size() + " items");
+        return results;
+    }
+    
+    @Cacheable(value = "connectorCache", key = "#input")
+    public String getCachedData(String input) {
+        System.out.println("📦 CACHE MISS - Connector data: " + input);
+        try { Thread.sleep(1500); } catch (InterruptedException e) {}
+        return "cached-connector-" + input;
+    }
+    
+    private void cacheItem(String key, String value) {
+        // Simulate item-level caching
+        getCachedData(key + "-" + value.hashCode());
+    }
+    
+    private List<String> generateCollection(String payload) {
+        return List.of(
+            "order-001-" + payload, 
+            "order-002-" + payload, 
+            "order-003-" + payload,
+            "order-004-" + payload
+        );
+    }
+    
+    private String processForeachItem(String item, int index) {
+        try { 
+            Thread.sleep(800 + (index * 200)); // Variable processing time
+        } catch (InterruptedException e) {}
+        return "PROCESSED[" + index + "]:" + item.toUpperCase();
+    }
+}
+
+@RestController
+class FlowController {
+    private final ConnectorLoadService service;
+    
+    public FlowController(ConnectorLoadService service) {
+        this.service = service;
+    }
+    
+    @GetMapping("/flow/connectorloadFlow2")
+    public String triggerCompleteFlow() {
+        service.connectorLoadFlow2("batch-" + System.currentTimeMillis());
+        return "🚀 connectorloadFlow2 + ForEach triggered [Flow: 8a0f9926...] [ForEach: 353c4823...]";
+    }
+    
+    @PostMapping("/foreach/test")
+    public String testForEachDirect(@RequestBody List<String> items) {
+        List<String> results = service.forEachProcessing(items, "353c4823-8747-4f5a-bfb9-d15c18f59446");
+        return "✅ ForEach processed " + results.size() + " items → " + results;
+    }
+}

@@ -1,0 +1,52 @@
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
+
+public class MuleRoundRobinPureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleRoundRobinPureJava.class.getName());
+
+    // Counter to track next route
+    private static final AtomicInteger counter = new AtomicInteger(0);
+
+    public static void main(String[] args) {
+
+        // Simulating multiple incoming requests
+        for (int i = 1; i <= 6; i++) {
+            processRequest("Request-" + i);
+        }
+    }
+
+    public static void processRequest(String request) {
+
+        logger.info("Before Round Robin: Processing " + request);
+
+        // Equivalent to <round-robin>
+        int routeNumber = counter.getAndIncrement() % 3;
+
+        switch (routeNumber) {
+            case 0:
+                route1(request);
+                break;
+            case 1:
+                route2(request);
+                break;
+            case 2:
+                route3(request);
+                break;
+        }
+
+        logger.info("After Round Robin: Completed " + request);
+    }
+
+    private static void route1(String request) {
+        logger.info("Route1 handling " + request);
+    }
+
+    private static void route2(String request) {
+        logger.info("Route2 handling " + request);
+    }
+
+    private static void route3(String request) {
+        logger.info("Route3 handling " + request);
+    }
+}

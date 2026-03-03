@@ -1,0 +1,28 @@
+package com.example.errorhandler;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class RaiseErrorApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new RaiseErrorRoute());
+        main.run(args);
+    }
+
+    public static class RaiseErrorRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:raiseErrorRoute")
+                .routeId("raiseErrorRoute")
+
+                // Equivalent of <raise-error>
+                .process(exchange -> {
+                    throw new RuntimeException("Raised error from route");
+                });
+        }
+    }
+}

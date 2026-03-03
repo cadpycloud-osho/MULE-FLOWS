@@ -1,0 +1,46 @@
+package com.example.parsetemplate;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+public class ParseTemplateApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ParseTemplateApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        // Simulated variables (like Mule vars)
+        Map<String, String> variables = new HashMap<>();
+        variables.put("name", "John");
+        variables.put("orderId", "ORD-1001");
+
+        // Template string
+        String template = "Hello ${name}, your order ${orderId} is confirmed.";
+
+        // Equivalent to <parse-template>
+        String result = parseTemplate(template, variables);
+
+        System.out.println("Parsed Template Output:");
+        System.out.println(result);
+    }
+
+    // Template parsing logic
+    private String parseTemplate(String template, Map<String, String> variables) {
+
+        String result = template;
+
+        for (Map.Entry<String, String> entry : variables.entrySet()) {
+            result = result.replace("${" + entry.getKey() + "}", entry.getValue());
+        }
+
+        return result;
+    }
+}

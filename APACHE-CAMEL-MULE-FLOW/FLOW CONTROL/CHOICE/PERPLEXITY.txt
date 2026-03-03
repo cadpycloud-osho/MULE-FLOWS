@@ -1,0 +1,43 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ChoiceRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <choice> with <when> and <otherwise>
+        from("direct:choiceRouter")
+            .routeId("Choice")
+            .log("Entering choice router [doc:id=968d1510-cf3e-41fd-aa47-2a75e715bf89]")
+            .choice()
+                // <when> equivalent - condition-based routing
+                .when(header("routeToWhen").isEqualTo("true"))
+                    .log("INFO", "WHEN branch [doc:id=fde7911e-94b7-4649-aa94-ea13b2998fc2]: ${body}")
+                    .process(whenBranchProcessor())
+                .otherwise()
+                    .log("INFO", "OTHERWISE branch [doc:id=9e9bd364-6118-4e98-b13a-55ad89e37bd3]: ${body}")
+                    .process(otherwiseBranchProcessor())
+            .end()
+            .log("Choice completed: ${header.choiceResult}");
+
+    }
+
+    private org.apache.camel.Processor whenBranchProcessor() {
+        return exchange -> {
+            exchange.getIn().setHeader("choiceResult", "when-branch");
+            exchange.getIn().setBody("Processed by WHEN logger");
+        };
+    }
+
+    private org.apache.camel.Processor otherwiseBranchProcessor() {
+        return exchange -> {
+            exchange.getIn().setHeader("choiceResult", "otherwise-branch");
+            exchange.getIn().setBody("Processed by OTHERWISE logger");
+        };
+    }
+}

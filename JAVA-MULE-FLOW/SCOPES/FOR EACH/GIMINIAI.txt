@@ -1,0 +1,38 @@
+import java.util.Arrays;
+import java.util.List;
+import java.util.logging.Logger;
+
+public class MuleForEachEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleForEachEquivalent.class.getName());
+
+    public void processCollection(List<String> items) {
+        logger.info("Starting For Each processing...");
+
+        /* * This block represents <foreach>
+         * It iterates through the collection sequentially.
+         */
+        int counter = 1; // Mule's 'counter' variable equivalent
+        for (String item : items) {
+            // Inside the loop represents the processors within the <foreach> scope
+            processItem(item, counter);
+            
+            counter++;
+        }
+
+        // After <foreach>, the original collection (payload) remains unchanged in Mule
+        logger.info("For Each complete. Original collection size: " + items.size());
+    }
+
+    private void processItem(String item, int index) {
+        // Represents <logger> or other processors inside the loop
+        System.out.println("Processing item #" + index + ": " + item);
+    }
+
+    public static void main(String[] args) {
+        MuleForEachEquivalent example = new MuleForEachEquivalent();
+        List<String> data = Arrays.asList("Apple", "Banana", "Cherry");
+        
+        example.processCollection(data);
+    }
+}

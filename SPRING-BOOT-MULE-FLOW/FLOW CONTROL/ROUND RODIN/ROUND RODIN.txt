@@ -1,0 +1,3 @@
+<logger level="INFO" doc:name="Logger" doc:id="fde7911e-94b7-4649-aa94-ea13b2998fc2" />
+		<round-robin doc:name="Round Robin" doc:id="d566837b-fe6b-416b-924e-d3721bd5444a" />
+		<logger level="INFO" doc:name="Logger" doc:id="9e9bd364-6118-4e98-b13a-55ad89e37bd3" />

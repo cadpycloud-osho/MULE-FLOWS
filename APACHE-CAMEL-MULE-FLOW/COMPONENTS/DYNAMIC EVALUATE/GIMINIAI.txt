@@ -1,0 +1,93 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MuleToCamelFullMigration extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelFullMigration());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- DYNAMIC EVALUATE MAPPING ---
+        // This mimics <ee:dynamic-evaluate>. 
+        // It assumes the script/endpoint is stored in a header or property.
+        from("direct:dynamicEvaluate")
+            .routeId("Dynamic_Evaluate")
+            .log("Executing dynamic logic from header: ${header.dynamicExpression}")
+            // Option A: Use Recipient List if evaluating a route destination
+            .recipientList(header("dynamicExpression"))
+            // Option B: Use Language component if evaluating a script
+            // .toD("language:groovy:${header.dynamicScript}")
+            .log("Dynamic execution complete.");
+
+
+        // --- CUSTOM BUSINESS EVENT MAPPING ---
+        from("direct:customBusinessEvent")
+            .routeId("Custom_Business_Event")
+            .log("Tracking Business Event: ID=9bac1819-00f8-488f-a392-b96c63f25277")
+            .to("mock:monitoring");
+
+
+        // --- JOB 1: Batch_Step1 ---
+        from("direct:batchJob1")
+            .routeId("batchJob1")
+            .wireTap("direct:customBusinessEvent")
+            .split(body())
+                .to("direct:Batch_Step1");
+
+        from("direct:Batch_Step1")
+            .to("direct:dynamicEvaluate") // Integrating dynamic evaluate here
+            .log("Finished Step 1 for: ${body}");
+
+
+        // --- JOB 2: connectorloadBatch_Job2 ---
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .split(body())
+                .to("direct:Batch_Step2");
+
+        from("direct:Batch_Step2")
+            .log("Executing Step 2 for: ${body}");
+
+
+        // --- JOB 3: connectorloadBatch_Job (With Aggregator) ---
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new BatchAggregationStrategy())
+                .completionSize(100) 
+                .completionTimeout(1000)
+                .to("direct:aggregatedProcess");
+
+        from("direct:aggregatedProcess")
+            .log("Processing aggregated batch: ${body.size}");
+    }
+
+    public static class BatchAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

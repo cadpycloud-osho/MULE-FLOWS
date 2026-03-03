@@ -1,0 +1,57 @@
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.main.Main;
+
+public class ConnectorLoadBatchJob extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ConnectorLoadBatchJob());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+        
+        // The main route mimicking the Batch Job & Process Records
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            // This represents the 'Batch_Step' logic
+            .to("direct:batchStep");
+
+        from("direct:batchStep")
+            .routeId("Batch_Step")
+            // Business logic for individual records goes here
+            .log("Processing record: ${body}")
+            
+            // This represents the 'Batch Aggregator'
+            .aggregate(constant(true), new BatchAggregationStrategy())
+                .completionSize(100) // Equivalent to Mule's aggregator size
+                .completionTimeout(5000) // Safety timeout
+            .to("direct:processAggregatedBatch");
+
+        from("direct:processAggregatedBatch")
+            .log("Processing aggregated batch of size: ${body.size}")
+            // Final destination for grouped records
+            .to("mock:result");
+    }
+
+    // Strategy to collect records into a List
+    public static class BatchAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                java.util.List<Object> list = new java.util.ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                java.util.List<Object> list = oldExchange.getIn().getBody(java.util.List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

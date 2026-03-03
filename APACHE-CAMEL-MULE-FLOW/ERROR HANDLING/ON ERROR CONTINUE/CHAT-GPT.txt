@@ -1,0 +1,37 @@
+package com.example.errorhandler;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class OnErrorContinueApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new OnErrorContinueRoute());
+        main.run(args);
+    }
+
+    public static class OnErrorContinueRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of:
+            // <error-handler>
+            //     <on-error-continue logException="true" />
+            // </error-handler>
+
+            onException(Exception.class)
+                .handled(true)                         // continue flow
+                .log("Exception occurred: ${exception.message}");
+
+            from("direct:onErrorContinueRoute")
+                .routeId("onErrorContinueRoute")
+                .process(exchange -> {
+                    // Business logic
+                    throw new RuntimeException("Sample Exception");
+                })
+                .log("Flow continues after exception");
+        }
+    }
+}

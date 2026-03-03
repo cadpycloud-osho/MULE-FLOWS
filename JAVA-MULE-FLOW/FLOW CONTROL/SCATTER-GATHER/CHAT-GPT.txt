@@ -1,0 +1,47 @@
+import java.util.concurrent.*;
+import java.util.logging.Logger;
+import java.util.*;
+
+public class MuleScatterGatherPureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleScatterGatherPureJava.class.getName());
+
+    public static void main(String[] args) throws Exception {
+
+        logger.info("Before Scatter-Gather");
+
+        // Thread pool for parallel execution
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+
+        // List of parallel tasks (routes)
+        List<Callable<String>> routes = new ArrayList<>();
+
+        // Equivalent to <route>
+        routes.add(() -> {
+            logger.info("Route1 executing in parallel");
+            Thread.sleep(1000); // simulate processing
+            return "Route1 Result";
+        });
+
+        // You can add more routes like Mule
+        routes.add(() -> {
+            logger.info("Route2 executing in parallel");
+            Thread.sleep(1500);
+            return "Route2 Result";
+        });
+
+        // Execute all routes in parallel
+        List<Future<String>> results = executor.invokeAll(routes);
+
+        // Gather results (equivalent to aggregation)
+        List<String> finalResults = new ArrayList<>();
+        for (Future<String> future : results) {
+            finalResults.add(future.get());
+        }
+
+        executor.shutdown();
+
+        logger.info("After Scatter-Gather");
+        logger.info("Aggregated Results: " + finalResults);
+    }
+}

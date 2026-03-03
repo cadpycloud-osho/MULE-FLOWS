@@ -1,0 +1,54 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class OnErrorPropagateApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(OnErrorPropagateApp.class, args);
+	}
+}
+
+@RestController
+class OnErrorPropagateController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(OnErrorPropagateController.class);
+
+	@GetMapping("/do-work")
+	public String doWork() throws Exception {
+		try {
+			return callExternalService();
+		}
+		catch (Exception ex) {
+			// This is the equivalent of:
+			// <on-error-propagate enableNotifications="true" logException="true" ... />
+			log.warn("On Error Propagate: caught exception and will propagate it", ex);
+			// Optionally: send notification (e.g., alert, metrics, etc.)
+			// notifyError(ex);
+
+			// Re‑throw the error so it propagates upward (like Mule's on-error-propagate)
+			throw ex;
+		}
+	}
+
+	private String callExternalService() throws Exception {
+		// Simulate a failure (e.g., HTTP, DB, connector)
+		boolean simulateFailure = true;
+		if (simulateFailure) {
+			throw new RuntimeException("External service failed");
+		}
+		return "SUCCESS_FROM_SERVICE";
+	}
+
+	// Optional: notification logic (logging, metrics, alerts, etc.)
+	private void notifyError(Exception ex) {
+		log.error("Notification: service error occurred: {}", ex.getMessage());
+	}
+}

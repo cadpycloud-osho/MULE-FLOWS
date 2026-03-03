@@ -1,0 +1,58 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithOnErrorContinue implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithOnErrorContinue.class);
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithOnErrorContinue(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with On Error Continue started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        // Equivalent to <on-error-continue enableNotifications="true" logException="true">
+        try {
+            processPayload();
+            LOGGER.info("Processing succeeded at: {}", LocalDateTime.now());
+        } catch (Exception e) {
+            // On Error Continue behavior:
+            // 1. logException="true" -> Log full exception
+            LOGGER.error("On Error Continue - Exception caught at {}: {}", LocalDateTime.now(), e.getMessage(), e);
+            
+            // 2. enableNotifications="true" -> Send notification (simulate)
+            sendNotification("Error occurred during processing: " + e.getMessage());
+            
+            // 3. Continue execution (no rethrow) - flow continues to next iteration
+            LOGGER.info("Continuing execution after error handling at: {}", LocalDateTime.now());
+        }
+    }
+    
+    private void processPayload() throws Exception {
+        if (Math.random() < 0.3) {
+            throw new RuntimeException("Simulated CONNECTIVITY or EXPRESSION error");
+        }
+        LOGGER.debug("Payload processed successfully");
+    }
+    
+    // Equivalent to Mule notifications system
+    private void sendNotification(String message) {
+        LOGGER.warn("NOTIFICATION: {}", message);
+        // Integrate with: Email, Slack, Prometheus metrics, etc.
+        // e.g., NotificationService.send("connector-error", message);
+    }
+}

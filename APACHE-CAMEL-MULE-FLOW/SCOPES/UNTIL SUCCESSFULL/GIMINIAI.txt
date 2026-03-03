@@ -1,0 +1,127 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class MuleToCamelUnifiedSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. GLOBAL ERROR HANDLER ---
+        onException(Exception.class)
+            .handled(false)
+            .log(LoggingLevel.ERROR, "Global Handler: ${exception.message}");
+
+
+        // --- 2. UNTIL SUCCESSFUL MAPPING ---
+        // Mimics <until-successful maxRetries="5" doc:id="acfb6986-1f43-4907-9324-36b8f45ab844" />
+        // We use a specific onException for the target route to define retry logic
+        onException(RuntimeException.class)
+            .onWhen(simple("${routeId} == 'Retryable_Service_Route'"))
+            .maximumRedeliveries(5)
+            .redeliveryDelay(2000) // milliseconds between retries
+            .backOffMultiplier(2)  // Optional: exponential backoff like Mule's newer versions
+            .retryAttemptedLogLevel(LoggingLevel.WARN)
+            .logRetryAttempted(true)
+            .handled(false); // Propagate after 5 failed attempts
+
+
+        // --- 3. TRY SCOPE & SUB-FLOWS ---
+        from("direct:tryScopeLogic")
+            .routeId("Try_Scope_Route")
+            .doTry()
+                .to("direct:riskyService")
+            .doCatch(RuntimeException.class)
+                .log(LoggingLevel.WARN, "Caught local error: ${exception.message}")
+            .endDoTry();
+
+        from("direct:connectorloadSub_Flow")
+            .routeId("connectorloadSub_Flow")
+            .to("direct:standardLogger");
+
+
+        // --- 4. PARALLEL & FOR EACH ---
+        from("direct:parallelForEachLogic")
+            .split(body()).parallelProcessing()
+                .to("direct:retryableService") // Calling the retryable logic
+            .end();
+
+
+        // --- 5. RETRYABLE SERVICE (THE UNTIL-SUCCESSFUL TARGET) ---
+        from("direct:retryableService")
+            .routeId("Retryable_Service_Route")
+            .log("Attempting retryable operation (acfb6986-1f43-4907-9324-36b8f45ab844)")
+            .to("http://unstable-api.com/data");
+
+
+        // --- 6. CACHE & ASYNC ---
+        from("direct:cacheLogic")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_GET))
+            .to("caffeine-cache://myBusinessCache");
+
+        from("direct:asyncLogic")
+            .wireTap("direct:processInBackground");
+
+
+        // --- 7. CORE UTILITIES ---
+        from("timer:batchTrigger?period=60000").to("direct:mainFlow");
+
+        interceptFrom()
+            .process(exchange -> {
+                String txId = exchange.getIn().getHeader("X-Transaction-ID", String.class);
+                if (txId == null) txId = UUID.randomUUID().toString();
+                exchange.setProperty("transactionId", txId);
+            });
+
+        from("direct:standardLogger")
+            .log(LoggingLevel.INFO, "TxID: ${exchangeProperty.transactionId} - Payload: ${body}");
+
+
+        // --- 8. MAIN FLOW LOGIC ---
+        from("direct:mainFlow")
+            .to("direct:retryableService")
+            .to("direct:connectorloadSub_Flow");
+
+
+        // --- 9. BATCH & AGGREGATION ---
+        from("direct:connectorloadBatch_Job")
+            .split(body()).to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+    }
+
+    // --- AGGREGATION STRATEGIES ---
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

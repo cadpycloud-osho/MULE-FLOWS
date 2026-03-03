@@ -1,0 +1,38 @@
+package com.example.cache;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.component.caffeine.CaffeineCache;
+
+public class InvalidateCacheApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new InvalidateCacheRoute());
+        main.run(args);
+    }
+
+    public static class InvalidateCacheRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Route that invalidates cache entry
+            from("direct:invalidateCache")
+                .routeId("invalidateCacheRoute")
+                .process(exchange -> {
+                    String cacheName = "myCache";
+                    String key = exchange.getIn().getHeader("cacheKey", String.class);
+
+                    CaffeineCache cache = 
+                        exchange.getContext()
+                                .getRegistry()
+                                .lookupByNameAndType(cacheName, CaffeineCache.class);
+
+                    if (cache != null && key != null) {
+                        cache.getCache().invalidate(key);   // Invalidate specific key
+                    }
+                });
+        }
+    }
+}

@@ -1,0 +1,3 @@
+<error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="678b014e-b7fe-47c5-9b27-e55495b5f640" />
+		</error-handler>

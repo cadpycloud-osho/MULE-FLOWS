@@ -1,0 +1,55 @@
+package com.example.tracking;
+
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+
+// =====================================================
+// Custom Business Event (Equivalent to Mule tracking:custom-event)
+// =====================================================
+
+class CustomBusinessEvent extends ApplicationEvent {
+
+    private String message;
+
+    public CustomBusinessEvent(Object source, String message) {
+        super(source);
+        this.message = message;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+}
+
+// =====================================================
+// Event Publisher (Equivalent to Mule Event Trigger)
+// =====================================================
+
+@Component
+class CustomEventPublisher {
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
+
+    public void publishEvent(String message) {
+        CustomBusinessEvent event = new CustomBusinessEvent(this, message);
+        publisher.publishEvent(event);
+        System.out.println("Custom Business Event Published: " + message);
+    }
+}
+
+// =====================================================
+// Event Listener (Monitoring / Tracking)
+// =====================================================
+
+@Component
+class CustomEventListener {
+
+    @org.springframework.context.event.EventListener
+    public void handleCustomBusinessEvent(CustomBusinessEvent event) {
+        System.out.println("Custom Business Event Received: " + event.getMessage());
+    }
+}

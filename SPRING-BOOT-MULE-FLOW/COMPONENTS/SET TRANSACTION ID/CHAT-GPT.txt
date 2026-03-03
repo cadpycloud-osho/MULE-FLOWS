@@ -1,0 +1,143 @@
+import io.micrometer.core.instrument.Metrics;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+import java.util.Arrays;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Configuration
+@EnableCaching
+public class MuleToSpringBootCompleteMigration {
+
+    private static final Logger log = LoggerFactory.getLogger(MuleToSpringBootCompleteMigration.class);
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private BusinessService businessService;
+
+    @Autowired
+    private IdempotentService idempotentService;
+
+    @Autowired
+    private CacheManager cacheManager;
+
+    @Autowired
+    private TemplateEngine templateEngine;
+
+    // ========================================================================
+    // TRANSACTION TRACKING (Replaces <tracking:transaction>)
+    // ========================================================================
+    private void setTransactionId() {
+        String transactionId = UUID.randomUUID().toString();
+        // MDC puts this ID into every log message automatically (if configured in logback.xml)
+        MDC.put("transactionId", transactionId);
+        log.info("Transaction ID set: {}", transactionId);
+    }
+
+    private void clearTransactionId() {
+        MDC.remove("transactionId");
+    }
+
+    // ========================================================================
+    // SERVICES & UTILITIES
+    // ========================================================================
+    @Service
+    public static class IdempotentService {
+        private final Set<String> processedIds = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !processedIds.add(id); }
+    }
+
+    @Service
+    public static class BusinessService {
+        public String processLogic(String data) { return "Final_" + data; }
+    }
+
+    // ========================================================================
+    // MAIN JOB: connectorloadBatch_Job
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(mainBatchStep())
+                .build();
+    }
+
+    @Bean
+    public Step mainBatchStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("TX_001", "TX_002")))
+                .processor(itemProcessor())
+                .writer(chunk -> {
+                    setTransactionId(); // Set ID at the start of writing the chunk
+                    try {
+                        chunk.forEach(item -> {
+                            // Invalidate Cache Key
+                            if (cacheManager.getCache("connectorCache") != null) {
+                                cacheManager.getCache("connectorCache").evict(item);
+                            }
+                            // Parse Template
+                            Context ctx = new Context();
+                            ctx.setVariable("id", item);
+                            String msg = templateEngine.process("Status for [[${id}]] is OK", ctx);
+                            log.info("Aggregator processing: {}", msg);
+                        });
+                    } finally {
+                        clearTransactionId(); // Always clear MDC to prevent memory leaks/pollution
+                    }
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, String> itemProcessor() {
+        return item -> {
+            if (idempotentService.isDuplicate(item)) return null;
+            String evaluated = new SpelExpressionParser()
+                    .parseExpression("toUpperCase()").getValue(item, String.class);
+            return businessService.processLogic(evaluated);
+        };
+    }
+
+    // ========================================================================
+    // ADDITIONAL MIGRATED JOBS
+    // ========================================================================
+    @Bean
+    public Job batchJob1() {
+        return new JobBuilder("Batch_Job1", jobRepository)
+                .start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J1"))).writer(c -> {}).build()).build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J2"))).writer(c -> {}).build()).build();
+    }
+}

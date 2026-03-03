@@ -1,0 +1,293 @@
+package com.example.batchdemo;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.configuration.annotation.JobBuilderFactory;
+import org.springframework.batch.core.configuration.annotation.StepBuilderFactory;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.expression.Expression;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@SpringBootApplication
+@EnableBatchProcessing
+public class ConnectorloadBatchJobApplication {
+
+    private static final Logger log = LoggerFactory.getLogger(ConnectorloadBatchJobApplication.class);
+
+    @Autowired
+    private JobBuilderFactory jobBuilderFactory;
+
+    @Autowired
+    private StepBuilderFactory stepBuilderFactory;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    // --- CUSTOM EVENT TRACKING (tracking:custom-event) ---
+
+    @Bean
+    public Counter customBusinessEventCounter() {
+        return Counter
+                .builder("custom.business.event")
+                .tag("event.name", "Custom Business Event")
+                .description("Mule-style custom business event equivalent")
+                .register(meterRegistry);
+    }
+
+    public void publishCustomBusinessEvent(String context) {
+        customBusinessEventCounter().increment();
+        log.info("Custom Business Event: triggered in context='{}'", context);
+    }
+
+    // --- DYNAMIC EVALUATE (ee:dynamic-evaluate) ---
+
+    @Bean
+    public ExpressionParser expressionParser() {
+        return new SpelExpressionParser();
+    }
+
+    public static class DynamicEvaluator {
+        private final ExpressionParser parser = new SpelExpressionParser();
+
+        public <T> T evaluate(String expression, Object context, Class<T> resultType) {
+            Expression exp = parser.parseExpression(expression);
+            StandardEvaluationContext ctx = new StandardEvaluationContext(context);
+            return exp.getValue(ctx, resultType);
+        }
+    }
+
+    @Bean
+    public DynamicEvaluator dynamicEvaluator() {
+        return new DynamicEvaluator();
+    }
+
+    // --- FLOW‑REF EQUIVALENT (Shared Service) ---
+
+    public static class FlowReferenceService {
+
+        public String executeFlowRefLogic(Item input) {
+            // This mimics a Mule flow called via <flow-ref>
+            // You can add DB call, HTTP call, transformation, etc.
+            String result = "FLOW_REF_RESULT: processed " + input.getPayload();
+            log.info("Flow Reference equivalent executed: {}", result);
+            return result;
+        }
+    }
+
+    @Bean
+    public FlowReferenceService flowReferenceService() {
+        return new FlowReferenceService();
+    }
+
+    // --- MODEL / ITEM ---
+
+    public static class Item {
+        private String payload;
+        private int counter;
+
+        public Item(String payload) {
+            this.payload = payload;
+            this.counter = 1;
+        }
+
+        public String getPayload() {
+            return payload;
+        }
+
+        public void setPayload(String payload) {
+            this.payload = payload;
+        }
+
+        public int getCounter() {
+            return counter;
+        }
+
+        public void setCounter(int counter) {
+            this.counter = counter;
+        }
+
+        @Override
+        public String toString() {
+            return "Item{" + "payload='" + payload + "', counter=" + counter + '}';
+        }
+    }
+
+    // --- READERS (one per job) ---
+
+    @Bean
+    public ItemReader<Item> itemReaderJob1() {
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> data = List.of("rec1_job1", "rec2_job1", "rec3_job1");
+
+            @Override
+            public Item read() {
+                if (currentIndex < data.size()) {
+                    return new Item(data.get(currentIndex++));
+                }
+                return null;
+            }
+        };
+    }
+
+    @Bean
+    public ItemReader<Item> itemReaderJob2() {
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> data = List.of("rec1_job2", "rec2_job2");
+
+            @Override
+            public Item read() {
+                if (currentIndex < data.size()) {
+                    return new Item(data.get(currentIndex++));
+                }
+                return null;
+            }
+        };
+    }
+
+    @Bean
+    public ItemReader<Item> itemReaderJob3() {
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> data = List.of("rec1_job3", "rec2_job3", "rec3_job3");
+
+            @Override
+            public Item read() {
+                if (currentIndex < data.size()) {
+                    return new Item(data.get(currentIndex++));
+                }
+                return null;
+            }
+        };
+    }
+
+    // --- PROCESSOR (calls FlowReferenceService like flow-ref) ---
+
+    @Bean
+    public ItemProcessor<Item, Item> itemProcessor(FlowReferenceService flowRefService) {
+        return item -> {
+            // === This is equivalent to <flow-ref> ===
+            String flowResult = flowRefService.executeFlowRefLogic(item);
+
+            // Use flow result for further processing
+            DynamicEvaluator eval = dynamicEvaluator();
+            String payloadExpr = "'" + flowResult + " | [DYNAMIC] ' + payload";
+            String newPayload = eval.evaluate(payloadExpr, item, String.class);
+
+            item.setPayload(newPayload);
+
+            return item;
+        };
+    }
+
+    // --- WRITERS ---
+
+    @Bean
+    public ItemWriter<Item> itemWriterJob1() {
+        return (List<Item> items) -> {
+            System.out.println("Job1 (connectorloadBatch_Job) - Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+            publishCustomBusinessEvent("Job1.write");
+        };
+    }
+
+    @Bean
+    public ItemWriter<Item> itemWriterJob2() {
+        return (List<Item> items) -> {
+            System.out.println("Job2 (connectorloadBatch_Job2) - Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+            publishCustomBusinessEvent("Job2.write");
+        };
+    }
+
+    @Bean
+    public ItemWriter<Item> itemWriterJob3() {
+        return (List<Item> items) -> {
+            System.out.println("Job3 (Batch_Step1 job) - Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+            publishCustomBusinessEvent("Job3.write");
+        };
+    }
+
+    // --- STEPS ---
+
+    @Bean
+    public Step batchStep1() {
+        return stepBuilderFactory.get("Batch_Step1")
+                .<Item, Item>chunk(10)
+                .reader(itemReaderJob3())
+                .processor(itemProcessor(flowReferenceService()))
+                .writer(itemWriterJob3())
+                .build();
+    }
+
+    @Bean
+    public Step batchStep2() {
+        return stepBuilderFactory.get("Batch_Step2")
+                .<Item, Item>chunk(10)
+                .reader(itemReaderJob2())
+                .processor(itemProcessor(flowReferenceService()))
+                .writer(itemWriterJob2())
+                .build();
+    }
+
+    @Bean
+    public Step batchStep() {
+        return stepBuilderFactory.get("Batch_Step")
+                .<Item, Item>chunk(10)
+                .reader(itemReaderJob1())
+                .processor(itemProcessor(flowReferenceService()))
+                .writer(itemWriterJob1())
+                .build();
+    }
+
+    // --- JOBS ---
+
+    @Bean
+    public Job jobWithBatchStep1() {
+        return jobBuilderFactory.get("job_with_batch_step1")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep1())
+                .build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return jobBuilderFactory.get("connectorloadBatch_Job2")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep2())
+                .build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return jobBuilderFactory.get("connectorloadBatch_Job")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep())
+                .build();
+    }
+
+    // --- MAIN ---
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorloadBatchJobApplication.class, args);
+    }
+}

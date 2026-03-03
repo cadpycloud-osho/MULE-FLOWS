@@ -1,0 +1,66 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class ForEachApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(ForEachApplication.class, args);
+    }
+}
+
+// 1. Service containing the iteration logic
+@Service
+class IterationService {
+    private static final Logger logger = LoggerFactory.getLogger(IterationService.class);
+
+    /**
+     * Equivalent to a Mule Flow containing a <foreach> scope
+     */
+    public void processItems(List<String> items) {
+        logger.info("Starting For-Each logic for {} items", items.size());
+
+        // Standard Java For-Each loop (Direct equivalent to Mule <foreach>)
+        int counter = 1; // Mule provides 'counter' automatically; in Java we init it
+        for (String item : items) {
+            
+            // --- Logic inside this block is what you'd put inside the <foreach> scope ---
+            processSingleItem(item, counter);
+            
+            counter++;
+        }
+
+        logger.info("For-Each processing completed.");
+    }
+
+    private void processSingleItem(String item, int index) {
+        // Equivalent to processors inside the Mule For-Each (e.g., HTTP request, DB insert)
+        logger.info("Processing item #{} : {}", index, item);
+        
+        String result = item.toUpperCase(); 
+        System.out.println("Transformed Result: " + result);
+    }
+}
+
+// 2. Controller to trigger the iteration (The Flow Source)
+@RestController
+class ForEachController {
+    private final IterationService iterationService;
+
+    public ForEachController(IterationService iterationService) {
+        this.iterationService = iterationService;
+    }
+
+    @PostMapping("/process-list")
+    public String triggerForEach(@RequestBody List<String> payload) {
+        // In Mule, the payload would be the collection entering the foreach
+        iterationService.processItems(payload);
+        return "Batch processing initiated successfully.";
+    }
+}

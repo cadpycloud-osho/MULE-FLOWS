@@ -1,0 +1,44 @@
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Logger;
+
+public class MuleAsyncPureJava {
+
+    private static final Logger logger = Logger.getLogger(MuleAsyncPureJava.class.getName());
+
+    public static void main(String[] args) {
+
+        logger.info("Main flow started");
+
+        // Equivalent to <async>
+        executeAsyncTask();
+
+        logger.info("Main flow continues immediately (does NOT wait)");
+
+        // Simulate main flow work
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        logger.info("Main flow completed");
+    }
+
+    private static void executeAsyncTask() {
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        executor.submit(() -> {
+            try {
+                logger.info("Async task started in background thread");
+                Thread.sleep(3000); // Simulate long processing
+                logger.info("Async task completed");
+            } catch (InterruptedException e) {
+                logger.severe("Async task interrupted");
+            }
+        });
+
+        executor.shutdown(); // Allow task to finish but don't accept new ones
+    }
+}

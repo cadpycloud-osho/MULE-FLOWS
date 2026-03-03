@@ -1,0 +1,27 @@
+package com.example.flow;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ConnectorLoadFlow2Application {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ConnectorLoadFlow2Route());
+        main.run(args);
+    }
+
+    public static class ConnectorLoadFlow2Route extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of <flow name="connectorloadFlow2">
+            from("direct:connectorloadFlow2")
+                .routeId("connectorloadFlow2Route")
+
+                // Add processing logic here
+                .log("Processing in connectorloadFlow2: ${body}");
+        }
+    }
+}

@@ -1,0 +1,130 @@
+import io.micrometer.core.instrument.Metrics;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.batch.core.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+@Configuration
+@EnableCaching
+@EnableScheduling
+public class FinalConsolidatedMigrationConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(FinalConsolidatedMigrationConfig.class);
+
+    @Autowired private JobLauncher jobLauncher;
+    @Autowired private JobRepository jobRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private BusinessService businessService;
+    @Autowired private IdempotentService idempotentService;
+    @Autowired private CacheManager cacheManager;
+    @Autowired private TemplateEngine templateEngine;
+
+    // ========================================================================
+    // FIRST SUCCESSFUL LOGIC (Replaces <first-successful>)
+    // ========================================================================
+    private String tryFirstSuccessful(String input) {
+        List<Supplier<String>> routes = Arrays.asList(
+            () -> businessService.primaryRoute(input),   // Route 1
+            () -> businessService.secondaryRoute(input), // Route 2
+            () -> "Fallback Static Response"             // Route 3
+        );
+
+        for (Supplier<String> route : routes) {
+            try {
+                return route.get(); // Returns immediately if successful
+            } catch (Exception e) {
+                log.warn("Route failed, trying next... Error: {}", e.getMessage());
+            }
+        }
+        throw new RuntimeException("All routes in First-Successful failed.");
+    }
+
+    // ========================================================================
+    // SCHEDULER & MAIN JOB
+    // ========================================================================
+    @Scheduled(fixedRate = 60000)
+    public void runJob() throws Exception {
+        jobLauncher.run(connectorloadBatchJob(), new JobParametersBuilder()
+                .addString("uid", UUID.randomUUID().toString()).toJobParameters());
+    }
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository).start(mainStep()).build();
+    }
+
+    @Bean
+    public Step mainStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, Map<String, Object>>chunk(10, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("A", "B")))
+                .processor(itemProcessor())
+                .writer(chunk -> {
+                    MDC.put("transactionId", UUID.randomUUID().toString());
+                    try {
+                        chunk.forEach(item -> log.info("Final Write: {}", item));
+                    } finally {
+                        MDC.remove("transactionId");
+                    }
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, Map<String, Object>> itemProcessor() {
+        return item -> {
+            log.info("Starting Processor Choice");
+            
+            // 1. First Successful Implementation
+            String result = tryFirstSuccessful(item);
+            
+            // 2. Transformation
+            Map<String, Object> output = new HashMap<>();
+            output.put("id", item);
+            output.put("data", result);
+            return output;
+        };
+    }
+
+    // ========================================================================
+    // SERVICES
+    // ========================================================================
+    @Service
+    public static class BusinessService {
+        public String primaryRoute(String in) { 
+            if (in.equals("B")) throw new RuntimeException("Primary Fail");
+            return "Primary_" + in; 
+        }
+        public String secondaryRoute(String in) { return "Secondary_" + in; }
+    }
+
+    @Service
+    public static class IdempotentService {
+        private final Set<String> ids = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !ids.add(id); }
+    }
+
+    @Bean public Job batchJob1() { return new JobBuilder("Batch_Job1", jobRepository).start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J1"))).writer(c -> {}).build()).build(); }
+    @Bean public Job connectorloadBatchJob2() { return new JobBuilder("connectorloadBatch_Job2", jobRepository).start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J2"))).writer(c -> {}).build()).build(); }
+}

@@ -1,0 +1,39 @@
+package com.example.errorhandler;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ConnectorLoadErrorHandlerApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ErrorHandlerRoute());
+        main.run(args);
+    }
+
+    public static class ErrorHandlerRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of <error-handler name="connectorloadError_Handler" />
+            errorHandler(defaultErrorHandler()
+                    .maximumRedeliveries(3)
+                    .redeliveryDelay(2000));
+
+            // Global Exception Handling
+            onException(Exception.class)
+                .routeId("connectorloadError_Handler")
+                .handled(true)
+                .log("Error occurred: ${exception.message}");
+
+            from("direct:processRoute")
+                .routeId("processRoute")
+                .process(exchange -> {
+                    // Business logic
+                    throw new RuntimeException("Sample Exception");
+                })
+                .log("Processing completed");
+        }
+    }
+}

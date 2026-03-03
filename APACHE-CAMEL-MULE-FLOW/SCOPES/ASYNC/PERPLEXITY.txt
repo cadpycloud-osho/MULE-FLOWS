@@ -1,0 +1,60 @@
+package com.example;
+
+import org.apache.camel.AsyncCallback;
+import org.apache.camel.Exchange;
+import org.apache.camel.AsyncProcessor;
+import org.apache.camel.impl.DefaultAsyncProducerTemplate;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AsyncRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <async>
+        from("direct:asyncProcessing")
+            .routeId("Async")
+            .log("Before async [doc:id=2a77243a-7761-4b8e-aa5e-1757875c57f0]")
+            .process(asyncProcessor())
+            .log("After async completion: ${body}");
+
+        // Async target processing
+        from("direct:asyncTarget")
+            .routeId("Async_Target")
+            .delay(simple("${random(1000,3000)}"))  // Simulate async work
+            .process(asyncTargetProcessor())
+            .setBody(simple("Async processed: ${body} at ${date:now:HH:mm:ss}"));
+    }
+
+    private org.apache.camel.Processor asyncProcessor() {
+        return new org.apache.camel.Processor() {
+            @Override
+            public void process(Exchange exchange) throws Exception {
+                // Fire async processing (MuleSoft <async> equivalent)
+                DefaultAsyncProducerTemplate template = 
+                    exchange.getContext().createProducerTemplate();
+                
+                template.asyncSend("direct:asyncTarget", exchange, new AsyncCallback() {
+                    @Override
+                    public void done(boolean doneSync) {
+                        // Async completion callback
+                        if (!doneSync) {
+                            exchange.getIn().setBody("Async processing completed");
+                            exchange.getMessage().setHeader("asyncCompleted", true);
+                        }
+                    }
+                });
+            }
+        };
+    }
+
+    private org.apache.camel.Processor asyncTargetProcessor() {
+        return exchange -> {
+            String input = exchange.getIn().getBody(String.class);
+            exchange.getIn().setBody(input + " [async]");
+            exchange.getMessage().setHeader("doc.id", "2a77243a-7761-4b8e-aa5e-1757875c57f0");
+        };
+    }
+}

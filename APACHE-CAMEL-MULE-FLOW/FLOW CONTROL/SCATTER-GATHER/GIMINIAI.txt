@@ -1,0 +1,118 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class MuleToCamelUnifiedSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. ERROR HANDLING ---
+        onException(Exception.class)
+            .handled(false)
+            .log(LoggingLevel.ERROR, "Error: ${exception.message}");
+
+
+        // --- 2. SCATTER-GATHER (MULTICAST) MAPPING ---
+        // Mimics <scatter-gather doc:id="3a3c0556-c143-4cc8-8449-52aa8661542f" />
+        from("direct:scatterGatherLogic")
+            .routeId("Scatter_Gather_Route")
+            .log(LoggingLevel.INFO, "Starting Scatter-Gather (17c238a3-1fa3-4958-87cf-0e82797308af)")
+            // .parallelProcessing() mimics the default parallel behavior of Mule's Scatter-Gather
+            .multicast(new GatherResponsesStrategy()).parallelProcessing()
+                .to("direct:routeA")
+                .to("direct:routeB")
+            .end()
+            .log(LoggingLevel.INFO, "Scatter-Gather combined result: ${body}");
+
+
+        // --- 3. SCATTERED ROUTES ---
+        from("direct:routeA")
+            .log(LoggingLevel.INFO, "Processing Route A (522a033a-d572-4c4e-b16b-a79a0700a748)")
+            .setBody(constant("Response From A"));
+
+        from("direct:routeB")
+            .log(LoggingLevel.INFO, "Processing Route B")
+            .setBody(constant("Response From B"));
+
+
+        // --- 4. CORE COMPONENTS (PREVIOUSLY CONVERTED) ---
+        from("timer:batchTrigger?period=60000").to("direct:mainFlow");
+
+        interceptFrom()
+            .process(exchange -> {
+                String txId = exchange.getIn().getHeader("X-Transaction-ID", String.class);
+                if (txId == null) txId = UUID.randomUUID().toString();
+                exchange.setProperty("transactionId", txId);
+            });
+
+        from("direct:transformMessage")
+            .transform().groovy("def map = [:]; return map");
+
+        from("direct:standardLogger")
+            .log(LoggingLevel.INFO, "TxID: ${exchangeProperty.transactionId} - Body: ${body}");
+
+        from("direct:mainFlow")
+            .to("direct:scatterGatherLogic")
+            .to("direct:targetSubFlow");
+
+        // --- 5. BATCH & AGGREGATION ---
+        from("direct:connectorloadBatch_Job")
+            .split(body()).to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+    }
+
+    /**
+     * Aggregation Strategy for the Scatter-Gather (Gathering results)
+     */
+    public static class GatherResponsesStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            if (oldExchange == null) {
+                return newExchange;
+            }
+            String oldBody = oldExchange.getIn().getBody(String.class);
+            String newBody = newExchange.getIn().getBody(String.class);
+            oldExchange.getIn().setBody(oldBody + " + " + newBody);
+            return oldExchange;
+        }
+    }
+
+    /**
+     * Standard List Aggregator for Batch Jobs
+     */
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

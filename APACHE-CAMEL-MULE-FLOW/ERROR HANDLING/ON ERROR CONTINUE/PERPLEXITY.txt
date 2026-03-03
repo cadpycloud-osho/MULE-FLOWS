@@ -1,0 +1,55 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class OnErrorContinueRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <on-error-continue enableNotifications="true" logException="true">
+        onException(Exception.class)
+            .handled(true)  // Continue processing after error (on-error-continue equivalent)
+            .log("ERROR [doc:id=678b014e-b7fe-47c5-9b27-e55495b5f640]: ${exception.message}")
+            .logStackTrace(true)  // logException="true"
+            .setHeader("errorOccurred", constant(true))
+            .setHeader("notificationEnabled", constant(true))
+            .process(errorNotificationProcessor())
+            .continueProcessing();  // Continue route execution
+        
+        // Main route demonstrating error handling
+        from("direct:mainRoute")
+            .routeId("Main_Route_With_OnErrorContinue")
+            .log("Step 1: Processing ${body}")
+            .process(step1Processor())  // Will throw exception
+            .log("Step 2: After error - continues here")
+            .process(step2Processor())
+            .log("Step 3: Route completed successfully");
+    }
+
+    private org.apache.camel.Processor step1Processor() {
+        return exchange -> {
+            throw new RuntimeException("Simulated error in Step 1");
+        };
+    }
+
+    private org.apache.camel.Processor step2Processor() {
+        return exchange -> {
+            String result = exchange.getIn().getBody(String.class, "default");
+            exchange.getIn().setBody("Step 2 processed: " + result);
+        };
+    }
+
+    private org.apache.camel.Processor errorNotificationProcessor() {
+        return exchange -> {
+            Exception ex = exchange.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+            exchange.getMessage().setHeader("errorMessage", ex.getMessage());
+            exchange.getMessage().setHeader("doc.id", "678b014e-b7fe-47c5-9b27-e55495b5f640");
+            // Notification logic (enableNotifications="true")
+            System.out.println("NOTIFICATION: Error handled - " + ex.getMessage());
+        };
+    }
+}

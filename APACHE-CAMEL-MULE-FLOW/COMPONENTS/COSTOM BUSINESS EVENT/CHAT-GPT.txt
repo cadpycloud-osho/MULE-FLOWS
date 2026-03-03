@@ -1,0 +1,35 @@
+package com.example.tracking;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class CustomBusinessEventApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new CustomBusinessEventRoute());
+        main.run(args);
+    }
+
+    public static class CustomBusinessEventRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:customBusinessEvent")
+                .routeId("customBusinessEventRoute")
+
+                // Equivalent of <tracking:custom-event>
+                .process(exchange -> {
+                    String eventId = "CUSTOM_BUSINESS_EVENT";
+                    Object payload = exchange.getIn().getBody();
+
+                    // Business Event Logging / Tracking
+                    System.out.println("Tracking Event: " + eventId);
+                    System.out.println("Payload: " + payload);
+                })
+
+                .end();
+        }
+    }
+}

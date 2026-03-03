@@ -1,0 +1,62 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+import java.util.ArrayList;
+import java.util.List;
+
+@Component
+public class ScatterGatherRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Pre scatter-gather logger
+        from("direct:scatterGather")
+            .routeId("Scatter_Gather_Router")
+            .log("INFO", "Logger1 [doc:id=17c238a3-1fa3-4958-87cf-0e82797308af]: ${body}")
+            
+            // Direct equivalent of MuleSoft <scatter-gather>
+            .multicast()
+                .parallelProcessing()  // Scatter in parallel
+                .aggregationStrategy(scatterGatherStrategy())
+                .to("direct:scatterRoute1")  // First parallel route
+            .end()
+            
+            .log("INFO", "Scatter-Gather completed: ${body}");
+
+        // Scatter target route (equivalent to <route> within scatter-gather)
+        from("direct:scatterRoute1")
+            .routeId("Scatter_Route_Logger")
+            .log("INFO", "Scatter Logger [doc:id=522a033a-d572-4c4e-b16b-a79a0700a748]: ${body}")
+            .process(scatterProcessor())
+            .setBody(simple("Scatter result 1: ${body}"));
+    }
+
+    private org.apache.camel.AggregationStrategy scatterGatherStrategy() {
+        return new org.apache.camel.AggregationStrategy() {
+            @Override
+            public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+                if (oldExchange == null) {
+                    return newExchange;
+                }
+                
+                List<String> results = oldExchange.getProperty("scatterResults", 
+                    new ArrayList<String>(), List.class);
+                results.add(newExchange.getIn().getBody(String.class));
+                oldExchange.getIn().setBody(results);
+                oldExchange.setProperty("scatterResults", results);
+                
+                return oldExchange;
+            }
+        };
+    }
+
+    private org.apache.camel.Processor scatterProcessor() {
+        return exchange -> {
+            String input = exchange.getIn().getBody(String.class);
+            exchange.getIn().setBody(input + " [processed by scatter]");
+        };
+    }
+}

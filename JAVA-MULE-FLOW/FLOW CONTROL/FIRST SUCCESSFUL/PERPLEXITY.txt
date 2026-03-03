@@ -1,0 +1,83 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithFirstSuccessful implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithFirstSuccessful.class);
+    private int counter = 0;
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithFirstSuccessful(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with First Successful Router started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        
+        // Exact sequence from XML:
+        // 1. First logger
+        LOGGER.info("First Logger - Entry point (counter={})", counter);
+        
+        // 2. First Successful Router execution
+        firstSuccessfulRouter();
+        
+        // 3. Second logger (always executes after router)
+        LOGGER.info("Final Logger - Processing complete (counter={})", counter);
+    }
+    
+    // Equivalent to <first-successful> router
+    private void firstSuccessfulRouter() {
+        LOGGER.info("First Successful Router started");
+        
+        // Try processors in sequence until first success
+        boolean success = false;
+        
+        // Processor 1: Simulate API call (33% success)
+        success = tryApiProcessor1();
+        if (success) {
+            LOGGER.info("First Successful: API Processor 1 succeeded");
+            return;
+        }
+        
+        // Processor 2: Fallback API (66% success)
+        success = tryApiProcessor2();
+        if (success) {
+            LOGGER.info("First Successful: API Processor 2 succeeded");
+            return;
+        }
+        
+        // Processor 3: Last resort (always succeeds)
+        tryLocalFallback();
+        LOGGER.info("First Successful: Local fallback succeeded");
+    }
+    
+    private boolean tryApiProcessor1() {
+        boolean success = counter % 3 == 0;
+        LOGGER.info("API Processor 1: {}", success ? "SUCCESS" : "FAILED");
+        return success;
+    }
+    
+    private boolean tryApiProcessor2() {
+        boolean success = counter % 5 != 0;
+        LOGGER.info("API Processor 2: {}", success ? "SUCCESS" : "FAILED");
+        return success;
+    }
+    
+    private void tryLocalFallback() {
+        LOGGER.info("Local Fallback: SUCCESS");
+    }
+}

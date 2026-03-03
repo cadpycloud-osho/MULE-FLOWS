@@ -1,0 +1,70 @@
+import org.mule.runtime.api.metadata.TypedValue;
+import org.mule.runtime.batch.api.BatchManager;
+import org.mule.runtime.batch.api.JobInstance;
+import org.mule.runtime.batch.api.definition.BatchJobDefinition;
+import org.mule.runtime.batch.api.definition.BatchStepDefinition;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Java implementation of Mule Batch Jobs: 
+ * connectorloadBatch_Job and connectorloadBatch_Job2
+ */
+public class MuleBatchJobConverter {
+
+    private final BatchManager batchManager;
+
+    public MuleBatchJobConverter(BatchManager batchManager) {
+        this.batchManager = batchManager;
+    }
+
+    /**
+     * Corresponds to connectorloadBatch_Job2
+     * Includes a simple Batch Step without an aggregator.
+     */
+    public void executeJob2(List<Object> inputPayload) {
+        BatchStepDefinition step2 = BatchStepDefinition.builder("Batch_Step2")
+            .withProcessCallback(item -> {
+                // Logic for Batch_Step2
+                return item;
+            })
+            .build();
+
+        BatchJobDefinition job2 = BatchJobDefinition.builder("connectorloadBatch_Job2")
+            .withSteps(Collections.singletonList(step2))
+            .build();
+
+        runJob(job2, inputPayload);
+    }
+
+    /**
+     * Corresponds to connectorloadBatch_Job
+     * Includes Batch_Step with a Batch Aggregator.
+     */
+    public void executeJob1(List<Object> inputPayload) {
+        BatchStepDefinition step1 = BatchStepDefinition.builder("Batch_Step")
+            .withProcessCallback(item -> {
+                // Individual record logic
+                return item;
+            })
+            .withAggregator(records -> {
+                // Logic for <batch:aggregator>
+                System.out.println("Aggregating " + records.size() + " records.");
+            })
+            .build();
+
+        BatchJobDefinition job1 = BatchJobDefinition.builder("connectorloadBatch_Job")
+            .withSteps(Collections.singletonList(step1))
+            .build();
+
+        runJob(job1, inputPayload);
+    }
+
+    /**
+     * Helper to initiate the job instance
+     */
+    private void runJob(BatchJobDefinition definition, List<Object> payload) {
+        JobInstance instance = batchManager.createJobInstance(definition);
+        instance.process(new TypedValue<>(payload, List.class));
+    }
+}

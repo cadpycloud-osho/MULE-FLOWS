@@ -1,0 +1,161 @@
+import java.util.*;
+import java.util.concurrent.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class ConnectorLoadFlow2 implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConnectorLoadFlow2.class);
+    
+    private int counter = 0;
+    private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
+    
+    // Infrastructure
+    private final ExecutorService asyncExecutor = Executors.newFixedThreadPool(4);
+    private final ExecutorService routeExecutor = Executors.newFixedThreadPool(4);
+    private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService cacheCleaner = Executors.newScheduledThreadPool(1);
+    private static final long CACHE_TTL_SECONDS = 30;
+    
+    public static void main(String[] args) {
+        ConnectorLoadFlow2 flow = new ConnectorLoadFlow2();
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(flow, 0, 1, TimeUnit.SECONDS);
+        flow.cacheCleaner.scheduleAtFixedRate(flow::cleanupExpiredCache, 10, 10, TimeUnit.SECONDS);
+        
+        LOGGER.info("=== connectorloadFlow2 with ForEach STARTED ===");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            scheduler.shutdown();
+            flow.asyncExecutor.shutdown();
+            flow.routeExecutor.shutdown();
+            flow.cacheCleaner.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        String flowExecutionId = String.format("flow2-%04d", counter);
+        
+        LOGGER.info("=== connectorloadFlow2 execution: {} ===", flowExecutionId);
+        
+        try {
+            executeFlowSequence(flowExecutionId);
+            LOGGER.info("connectorloadFlow2 {} COMPLETED", flowExecutionId);
+        } catch (Exception e) {
+            LOGGER.error("connectorloadFlow2 {} FAILED: {}", flowExecutionId, e.getMessage(), e);
+        }
+    }
+    
+    private void executeFlowSequence(String executionId) {
+        logEntry(executionId);
+        
+        // NEW: ForEach iteration (processes collection)
+        foreachRouter(executionId);
+        
+        choiceRouter(executionId);
+        firstSuccessfulRouter(executionId);
+        roundRobinRouter(executionId);
+        scatterGatherRouter(executionId);
+        asyncProcessing(executionId);
+        cacheProcessing(executionId);
+        
+        if (counter % 10 == 0) {
+            raiseError(executionId, "BUSINESS.PERIODIC_CHECK");
+        }
+    }
+    
+    // === FOREACH ROUTER (NEW) ===
+    private void foreachRouter(String executionId) {
+        LOGGER.info("{}: ForEach START - Processing collection", executionId);
+        
+        // Simulate Mule payload collection (#[payload.items] equivalent)
+        List<String> collection = generateCollection();
+        
+        // Exact <foreach> behavior: iterate each item sequentially
+        for (int i = 0; i < collection.size(); i++) {
+            String item = collection.get(i);
+            LOGGER.info("{}: ForEach ITEM[{}] = {}", executionId, i, item);
+            
+            // Execute foreach child processors for this item
+            processForEachItem(item, executionId, i);
+        }
+        
+        LOGGER.info("{}: ForEach COMPLETE ({} items)", executionId, collection.size());
+    }
+    
+    private List<String> generateCollection() {
+        // Mule equivalent: #[output application/json --- ["item1", "item2"]]
+        return Arrays.asList("user1", "user2", "user3");
+    }
+    
+    private void processForEachItem(String item, String executionId, int index) {
+        // Child processors inside <foreach> - processes each item
+        LOGGER.info("  FOREACH PROCESSOR: Handling item '{}' (index={})", item, index);
+        
+        // Simulate per-item processing (DB lookup, API call per user)
+        try {
+            Thread.sleep(50); // 50ms per item
+            LOGGER.info("  FOREACH: Processed '{}' successfully", item);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+    
+    // === PREVIOUS COMPONENTS (condensed) ===
+    private void logEntry(String id) { LOGGER.info("FLOW ENTRY: {}", id); }
+    private void choiceRouter(String id) { 
+        LOGGER.info("{}: {} branch", id, (counter % 2 == 0) ? "WHEN" : "OTHERWISE"); 
+    }
+    private void firstSuccessfulRouter(String id) { LOGGER.info("{}: First successful", id); }
+    private String getRoundRobinProcessor() {
+        return Arrays.asList("API1", "API2").get(roundRobinIndex.getAndIncrement() % 2);
+    }
+    private void roundRobinRouter(String id) { 
+        LOGGER.info("{}: Round-robin {}", id, getRoundRobinProcessor()); 
+    }
+    private void scatterGatherRouter(String id) { LOGGER.info("{}: Scatter-gather", id); }
+    private void asyncProcessing(String id) { /* Fire-and-forget */ }
+    
+    private void cacheProcessing(String id) {
+        String key = "flow2-" + (counter % 3);
+        String result = getFromCache(key);
+        if (result == null) {
+            result = "computed-" + id;
+            putInCache(key, result);
+        }
+    }
+    
+    private void raiseError(String id, String type) { 
+        throw new RuntimeException(String.format("[%s] %s", type, id)); 
+    }
+    
+    // Cache infrastructure
+    private String getFromCache(String key) {
+        CacheEntry entry = cache.get(key);
+        return (entry != null && !isExpired(entry)) ? entry.value : null;
+    }
+    private void putInCache(String key, String value) {
+        cache.put(key, new CacheEntry(value, System.currentTimeMillis()));
+    }
+    private boolean isExpired(CacheEntry entry) {
+        return (System.currentTimeMillis() - entry.timestamp) > (CACHE_TTL_SECONDS * 1000);
+    }
+    private void cleanupExpiredCache() {
+        cache.entrySet().removeIf(entry -> isExpired(entry.getValue()));
+    }
+    
+    private static class CacheEntry {
+        final String value;
+        final long timestamp;
+        CacheEntry(String value, long timestamp) {
+            this.value = value;
+            this.timestamp = timestamp;
+        }
+    }
+}

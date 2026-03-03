@@ -1,0 +1,55 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.caffeine.cache.CaffeineCacheManager;
+import org.springframework.stereotype.Component;
+import com.github.benmanes.caffeine.cache.Cache;
+
+@Component
+public class CacheRoute extends RouteBuilder {
+
+    private CaffeineCacheManager cacheManager;
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Initialize cache manager (MuleSoft ee:cache equivalent)
+        cacheManager = new CaffeineCacheManager();
+        cacheManager.setCacheName("defaultCache");
+        context.getRegistry().bind("myCache", cacheManager);
+        
+        // Direct equivalent of MuleSoft <ee:cache>
+        from("direct:cache")
+            .routeId("Cache")
+            .log("Checking cache for key: ${header.cacheKey}")
+            .process(cacheProcessor())
+            .log("Cache result: ${body}");
+
+    }
+
+    private org.apache.camel.Processor cacheProcessor() {
+        return exchange -> {
+            String cacheKey = exchange.getIn().getHeader("cacheKey", String.class);
+            String cacheName = exchange.getIn().getHeader("cacheName", "defaultCache", String.class);
+            
+            if (cacheKey != null) {
+                // Check cache first (ee:cache hit equivalent)
+                Cache<String, Object> cache = cacheManager.getCache(cacheName);
+                Object cachedValue = cache.getIfPresent(cacheKey);
+                
+                if (cachedValue != null) {
+                    // Cache HIT
+                    exchange.getIn().setBody(cachedValue);
+                    exchange.getMessage().setHeader("cacheHit", true);
+                    exchange.getMessage().setHeader("doc.id", "ec7d9ab9-9c03-41cb-9331-ab9d151fe822");
+                    return;
+                }
+            }
+            
+            // Cache MISS - continue processing (stores result on next step)
+            exchange.getMessage().setHeader("cacheMiss", true);
+            exchange.getMessage().setHeader("cacheKey", cacheKey);
+        };
+    }
+}

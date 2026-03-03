@@ -1,0 +1,50 @@
+import java.util.logging.Logger;
+
+public class MuleTryScopeEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleTryScopeEquivalent.class.getName());
+
+    public void processMainFlow() {
+        logger.info("Main Flow started.");
+
+        try {
+            // Logic before the Try scope
+            System.out.println("Executing main flow logic...");
+
+            /* * This block represents the <try> scope
+             * It allows for localized error handling.
+             */
+            try {
+                logger.info("Entering Try Scope...");
+                
+                // Simulate an operation that might fail (e.g., an HTTP call)
+                performInternalTask();
+
+                logger.info("Try Scope finished successfully.");
+
+            } catch (Exception internalError) {
+                /*
+                 * This represents the <error-handler> INSIDE the <try> block
+                 */
+                logger.warning("Caught error inside Try Scope: " + internalError.getMessage());
+                // You can choose to "Continue" (do nothing) or "Propagate" (re-throw)
+            }
+
+            // Logic after the Try scope (continues if the inner catch didn't re-throw)
+            System.out.println("Main flow continuing after Try scope...");
+
+        } catch (Exception globalError) {
+            // This represents the Flow-level error handler
+            logger.severe("Global Error Handler caught: " + globalError.getMessage());
+        }
+    }
+
+    private void performInternalTask() throws Exception {
+        // throw new Exception("Specific Error in Try Scope");
+        System.out.println("Internal task completed.");
+    }
+
+    public static void main(String[] args) {
+        new MuleTryScopeEquivalent().processMainFlow();
+    }
+}

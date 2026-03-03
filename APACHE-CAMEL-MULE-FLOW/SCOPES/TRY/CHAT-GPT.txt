@@ -1,0 +1,42 @@
+package com.example.errorhandling;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class TryCatchRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new TryCatchRoute());
+        main.run(args);
+    }
+
+    public static class TryCatchRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:tryRoute")
+                .routeId("tryRoute")
+
+                // Equivalent of <try>
+                .doTry()
+                    .process(exchange -> {
+                        // Code that may throw an exception
+                        Object body = exchange.getIn().getBody();
+                        if (body == null) {
+                            throw new RuntimeException("Body is null");
+                        }
+                        System.out.println("Processing: " + body);
+                    })
+                .doCatch(Exception.class)
+                    .process(exchange -> {
+                        Exception ex = exchange.getProperty(org.apache.camel.Exchange.EXCEPTION_CAUGHT, Exception.class);
+                        System.out.println("Caught exception: " + ex.getMessage());
+                    })
+                .doFinally()
+                    .process(exchange -> System.out.println("Finally block executed"))
+                .end();
+        }
+    }
+}

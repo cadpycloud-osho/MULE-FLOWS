@@ -1,0 +1,43 @@
+package com.example.transaction;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.UUID;
+
+@SpringBootApplication
+@RestController
+public class TransactionIdApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(TransactionIdApplication.class, args);
+    }
+
+    private static final Logger logger = LoggerFactory.getLogger(TransactionIdApplication.class);
+
+    /**
+     * Mule Equivalent:
+     * <tracking:transaction/>
+     */
+    @PostMapping("/process")
+    public String processRequest(
+            @RequestHeader(value = "X-Transaction-Id", required = false) String transactionId,
+            @RequestBody String payload
+    ) {
+
+        // Generate Transaction ID if missing
+        if (transactionId == null || transactionId.isEmpty()) {
+            transactionId = UUID.randomUUID().toString();
+        }
+
+        // Log with Transaction ID (like Mule tracking)
+        logger.info("Transaction ID: {}", transactionId);
+        logger.info("Processing Payload: {}", payload);
+
+        return "Processed with Transaction ID: " + transactionId;
+    }
+}

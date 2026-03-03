@@ -1,0 +1,73 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class CustomEventTrackingRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        from("direct:customBusinessEvent")
+            .routeId("Custom_Business_Event")
+            .process(customBusinessEventProcessor())
+            .log("Custom business event tracked: ${header.eventName}");
+
+    }
+
+    private Processor customBusinessEventProcessor() {
+        return exchange -> {
+            // Custom business event tracking logic
+            // Equivalent to MuleSoft tracking:custom-event
+            
+            String eventName = exchange.getMessage().getHeader("eventName", String.class, "CustomBusinessEvent");
+            String correlationId = exchange.getExchangeId();
+            Long timestamp = exchange.getProperty(Exchange.CREATED_TIMESTAMP, Long.class);
+            
+            // Build tracking event data
+            TrackingEvent trackingEvent = new TrackingEvent();
+            trackingEvent.setEventName(eventName);
+            trackingEvent.setCorrelationId(correlationId);
+            trackingEvent.setTimestamp(timestamp);
+            trackingEvent.setPayload(exchange.getIn().getBody(String.class));
+            
+            // Log or send to tracking system
+            exchange.getMessage().setHeader("trackingEvent", trackingEvent);
+            
+            // Optional: Send to external tracking system
+            // .to("http://tracking-service/api/events")
+            
+            exchange.getMessage().setHeader("eventTracked", true);
+        };
+    }
+
+    // POJO for tracking event data
+    public static class TrackingEvent {
+        private String eventName;
+        private String correlationId;
+        private Long timestamp;
+        private String payload;
+        
+        // Getters and setters
+        public String getEventName() { return eventName; }
+        public void setEventName(String eventName) { this.eventName = eventName; }
+        
+        public String getCorrelationId() { return correlationId; }
+        public void setCorrelationId(String correlationId) { this.correlationId = correlationId; }
+        
+        public Long getTimestamp() { return timestamp; }
+        public void setTimestamp(Long timestamp) { this.timestamp = timestamp; }
+        
+        public String getPayload() { return payload; }
+        public void setPayload(String payload) { this.payload = payload; }
+        
+        @Override
+        public String toString() {
+            return String.format("TrackingEvent[eventName='%s', correlationId='%s', timestamp=%d]", 
+                eventName, correlationId, timestamp);
+        }
+    }
+}

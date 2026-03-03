@@ -1,0 +1,85 @@
+package com.example.connectorloadbatch;
+
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.*;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.SpringApplication;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@SpringBootApplication
+@EnableBatchProcessing
+public class ConnectorLoadBatchJobApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadBatchJobApplication.class, args);
+    }
+
+    // ================= JOB =================
+
+    @Bean
+    public Job connectorloadBatch_Job(JobRepository jobRepository, Step batchStep) {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(batchStep)
+                .build();
+    }
+
+    // ================= STEP =================
+
+    @Bean
+    public Step batchStep(JobRepository jobRepository,
+                          PlatformTransactionManager transactionManager) {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(5, transactionManager)
+                .reader(reader())
+                .processor(processor())
+                .writer(aggregatorWriter())
+                .build();
+    }
+
+    // ================= READER =================
+    // Simulates incoming batch records
+
+    @Bean
+    public ItemReader<String> reader() {
+        List<String> data = List.of("Record1", "Record2", "Record3", "Record4", "Record5");
+        return new ListItemReader<>(data);
+    }
+
+    // ================= PROCESSOR =================
+
+    @Bean
+    public ItemProcessor<String, String> processor() {
+        return item -> {
+            System.out.println("Processing: " + item);
+            return item.toUpperCase();
+        };
+    }
+
+    // ================= AGGREGATOR =================
+    // Mule Batch Aggregator equivalent
+
+    @Bean
+    public ItemWriter<String> aggregatorWriter() {
+        return new ItemWriter<>() {
+
+            private final List<String> aggregatedList = new ArrayList<>();
+
+            @Override
+            public void write(List<? extends String> items) {
+                aggregatedList.addAll(items);
+
+                System.out.println("Aggregating Batch Data...");
+                System.out.println("Current Aggregated Records: " + aggregatedList);
+            }
+        };
+    }
+}

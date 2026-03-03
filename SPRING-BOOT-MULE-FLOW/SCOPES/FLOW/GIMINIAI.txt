@@ -1,0 +1,73 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class FlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(FlowApplication.class, args);
+    }
+}
+
+// 1. The Controller acts as the Flow's Source (e.g., HTTP Listener)
+@RestController
+@RequestMapping("/api")
+class ConnectorLoadController {
+    
+    private final ConnectorLoadService flowService;
+
+    public ConnectorLoadController(ConnectorLoadService flowService) {
+        this.flowService = flowService;
+    }
+
+    @PostMapping("/load")
+    public String triggerFlow(@RequestBody String payload) {
+        // This initiates the flow "connectorloadFlow2"
+        return flowService.connectorloadFlow2(payload);
+    }
+}
+
+// 2. The Service acts as the Flow Container (<flow name="connectorloadFlow2">)
+@Service
+class ConnectorLoadService {
+    
+    private static final Logger logger = LoggerFactory.getLogger(ConnectorLoadService.class);
+
+    /**
+     * Equivalent to <flow name="connectorloadFlow2">
+     * In Mule, a flow is a chain of processors; in Spring, it's a sequence of method calls.
+     */
+    public String connectorloadFlow2(String message) {
+        logger.info("Starting flow: connectorloadFlow2 with payload: {}", message);
+
+        try {
+            // Step 1: Transformation (Equivalent to <ee:transform>)
+            String transformedData = transformPayload(message);
+
+            // Step 2: Processing Logic (Equivalent to a Connector or Component)
+            String result = processBusinessLogic(transformedData);
+
+            logger.info("Flow connectorloadFlow2 completed successfully");
+            return result;
+
+        } catch (Exception e) {
+            // Equivalent to <error-handler>
+            logger.error("Error in flow connectorloadFlow2: {}", e.getMessage());
+            throw new RuntimeException("Flow Execution Failed", e);
+        }
+    }
+
+    private String transformPayload(String input) {
+        return input.toUpperCase(); // Simple logic representing a DataWeave transformation
+    }
+
+    private String processBusinessLogic(String data) {
+        return "Processed: " + data;
+    }
+}

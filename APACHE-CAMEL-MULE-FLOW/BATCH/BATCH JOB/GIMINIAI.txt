@@ -1,0 +1,73 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import java.util.ArrayList;
+import java.util.List;
+
+public class CamelBatchMigration extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new CamelBatchMigration());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- JOB 1: connectorloadBatch_Job2 (Simple Batch Step) ---
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .split(body()) // Simulates the implicit split in Mule Batch
+                .to("direct:Batch_Step2")
+            .end();
+
+        from("direct:Batch_Step2")
+            .routeId("Batch_Step2")
+            .log("Processing record for Job 2: ${body}");
+
+
+        // --- JOB 2: connectorloadBatch_Job (Batch Step with Aggregator) ---
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step")
+            .end();
+
+        from("direct:Batch_Step")
+            .routeId("Batch_Step")
+            .log("Processing individual record for Job 1: ${body}")
+            // MAPPING THE BATCH AGGREGATOR
+            .aggregate(constant(true), new ArrayListAggregationStrategy())
+                .completionSize(100) // Adjust to your Mule Aggregator size
+                .completionTimeout(2000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Executing logic on aggregated batch: ${body}");
+    }
+
+    /**
+     * Helper strategy to collect individual records into a List 
+     * for the Batch Aggregator logic.
+     */
+    public static class ArrayListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            List<Object> list;
+            
+            if (oldExchange == null) {
+                list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

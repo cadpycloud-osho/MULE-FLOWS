@@ -1,0 +1,70 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+import org.apache.camel.spi.Registry;
+import org.apache.camel.support.jsse.KeyManagersParameters;
+import org.apache.camel.component.caffeine.CaffeineCacheManager;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Component
+public class InvalidateCacheRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Setup cache manager (MuleSoft cache equivalent)
+        CaffeineCacheManager cacheManager = new CaffeineCacheManager();
+        cacheManager.setCacheName("defaultCache");
+        context.getRegistry().bind("myCache", cacheManager);
+        
+        // Direct equivalent of MuleSoft ee:invalidate-cache
+        from("direct:invalidateCache")
+            .routeId("Invalidate_Cache")
+            .log("Invalidating cache before: ${header.cacheKey}")
+            .process(invalidateCacheProcessor())
+            .log("Cache invalidated for key: ${header.cacheKey}");
+
+        // Alternative with dynamic cache name
+        from("direct:dynamicInvalidate")
+            .routeId("Dynamic_Invalidate_Cache")
+            .process(dynamicInvalidateProcessor());
+    }
+
+    private org.apache.camel.Processor invalidateCacheProcessor() {
+        return exchange -> {
+            String cacheKey = exchange.getIn().getHeader("cacheKey", String.class);
+            String cacheName = exchange.getIn().getHeader("cacheName", "defaultCache", String.class);
+            
+            if (cacheKey != null) {
+                // Invalidate specific cache entry (MuleSoft ee:invalidate-cache equivalent)
+                org.apache.camel.CamelContext context = exchange.getContext();
+                CaffeineCacheManager cacheManager = context.getRegistry().lookupByNameAndType(
+                    cacheName, CaffeineCacheManager.class);
+                
+                if (cacheManager != null) {
+                    cacheManager.getCache(cacheName).invalidate(cacheKey);
+                    exchange.getIn().setBody("Cache invalidated: " + cacheKey);
+                } else {
+                    exchange.getIn().setBody("Cache manager not found: " + cacheName);
+                }
+            }
+        };
+    }
+
+    private org.apache.camel.Processor dynamicInvalidateProcessor() {
+        return exchange -> {
+            // Dynamic cache invalidation with MuleSoft-like behavior
+            String[] keys = exchange.getIn().getHeader("cacheKeys", String[].class);
+            if (keys != null) {
+                for (String key : keys) {
+                    CaffeineCacheManager cacheManager = exchange.getContext()
+                        .getRegistry().lookupByNameAndType("myCache", CaffeineCacheManager.class);
+                    cacheManager.getCache("defaultCache").invalidate(key);
+                }
+                exchange.getIn().setBody("Invalidated " + keys.length + " cache entries");
+            }
+        };
+    }
+}

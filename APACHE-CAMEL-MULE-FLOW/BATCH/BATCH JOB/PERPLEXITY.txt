@@ -1,0 +1,130 @@
+package com.example.camel.batch;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
+import org.apache.camel.component.batch.BatchConstants;
+import org.apache.camel.spi.BatchSplit;
+import org.apache.camel.AggregationStrategy;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.ArrayList;
+
+@Component
+public class ConnectorLoadBatchRoutes extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Batch Job 2: connectorloadBatch_Job2 (simple step without aggregator)
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .batchConsumer(batchConfig -> {
+                batchConfig.setBatchSize(100);
+                batchConfig.setSplitCompletedProcessor(batchSplitProcessor());
+                batchConfig.setBatchCompletedProcessor(batchStep2CompletedProcessor());
+            })
+            .split(body())
+                .parallelProcessing()
+                .streaming()
+            .to("direct:batchStep2")
+            .end();
+
+        // Batch Step 2: Batch_Step2 (simple processing)
+        from("direct:batchStep2")
+            .routeId("Batch_Step2")
+            .process(batchStep2Processor())
+            .log("Processed record: ${body}");
+
+        // Batch Job 1: connectorloadBatch_Job (with aggregator)
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .batchConsumer(batchConfig -> {
+                batchConfig.setBatchSize(100);
+                batchConfig.setSplitCompletedProcessor(batchSplitProcessor());
+                batchConfig.setBatchCompletedProcessor(batchCompletedProcessor());
+            })
+            .split(body())
+                .parallelProcessing()
+                .streaming()
+            .to("direct:batchStep")
+            .end();
+
+        // Batch Step 1: Batch_Step with Aggregator
+        from("direct:batchStep")
+            .routeId("Batch_Step")
+            .process(recordProcessor())
+            .aggregate(simple("${header.CamelBatchIndex}"), batchAggregator())
+                .completionSize(100)
+                .completionTimeout(5000)
+            .log("Batch aggregated: ${body}");
+    }
+
+    private Processor batchSplitProcessor() {
+        return exchange -> {
+            List<?> records = exchange.getIn().getBody(List.class);
+            if (records == null) {
+                records = new ArrayList<>();
+            }
+            exchange.getIn().setBody(records);
+        };
+    }
+
+    private Processor batchStep2CompletedProcessor() {
+        return exchange -> {
+            Integer index = exchange.getProperty(BatchConstants.BATCH_INDEX, Integer.class);
+            Integer size = exchange.getProperty(BatchConstants.BATCH_COMPLETE_SIZE, Integer.class);
+            exchange.getIn().setBody("Batch_Step2 completed: " + index + "/" + size);
+            log.info("Batch_Job2 completed: index={}, size={}", index, size);
+        };
+    }
+
+    private Processor batchStep2Processor() {
+        return exchange -> {
+            // Process individual record for Batch_Step2
+            Object record = exchange.getIn().getBody();
+            log.info("Batch_Step2 processing record: {}", record);
+            // Add your Batch_Step2 processing logic here
+            exchange.getIn().setBody(record);
+        };
+    }
+
+    private Processor batchCompletedProcessor() {
+        return exchange -> {
+            Integer index = exchange.getProperty(BatchConstants.BATCH_INDEX, Integer.class);
+            Integer size = exchange.getProperty(BatchConstants.BATCH_COMPLETE_SIZE, Integer.class);
+            exchange.getIn().setBody("Batch_Job completed: " + index + "/" + size);
+            log.info("Batch_Job completed: index={}, size={}", index, size);
+        };
+    }
+
+    private Processor recordProcessor() {
+        return exchange -> {
+            // Process individual record for Batch_Step with aggregator
+            Object record = exchange.getIn().getBody();
+            log.info("Batch_Step processing record: {}", record);
+            // Add your record processing logic here
+            exchange.getIn().setBody(record);
+        };
+    }
+
+    private AggregationStrategy batchAggregator() {
+        return new AggregationStrategy() {
+            @Override
+            public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+                if (oldExchange == null) {
+                    return newExchange;
+                }
+                List<Object> aggregated = oldExchange.getIn().getBody(List.class);
+                if (aggregated == null) {
+                    aggregated = new ArrayList<>();
+                }
+                Object newBody = newExchange.getIn().getBody();
+                aggregated.add(newBody);
+                oldExchange.getIn().setBody(aggregated);
+                return oldExchange;
+            }
+        };
+    }
+}

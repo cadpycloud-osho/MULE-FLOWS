@@ -1,0 +1,36 @@
+package com.example.firstsuccessful;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class FirstSuccessfulRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new FirstSuccessfulRoute());
+        main.run(args);
+    }
+
+    public static class FirstSuccessfulRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:firstSuccessfulRoute")
+                .routeId("firstSuccessfulRoute")
+
+                // Logger before first-successful
+                .log("INFO: Starting processing...")
+
+                // Equivalent of <first-successful>
+                .doTry()
+                    .to("direct:route1")
+                .doCatch(Exception.class)
+                    .to("direct:route2")
+                .end()
+
+                // Logger after first-successful
+                .log("INFO: Processing completed");
+        }
+    }
+}

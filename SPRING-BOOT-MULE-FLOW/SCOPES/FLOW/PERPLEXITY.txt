@@ -1,0 +1,104 @@
+package com.example.demo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.concurrent.Executor;
+
+@SpringBootApplication
+@EnableAsync
+@EnableCaching
+public class ConnectorLoadFlowApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadFlowApplication.class, args);
+    }
+}
+
+class AppConfig {
+    @org.springframework.context.annotation.Bean(name = "flowExecutor")
+    public Executor flowExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(15);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("connectorloadFlow2-");
+        executor.initialize();
+        return executor;
+    }
+}
+
+@Service
+class ConnectorLoadService {
+    
+    // MuleSoft Flow "connectorloadFlow2" main processing
+    @Async("flowExecutor")
+    public void connectorLoadFlow2(String payload) {
+        System.out.println("=== connectorloadFlow2 STARTED [ID: 8a0f9926-2394-489c-8228-38156fbc7f4e] ===");
+        System.out.println("Processing payload: " + payload);
+        
+        // Step 1: Cache lookup (ee:cache equivalent)
+        String cachedData = getCachedData(payload);
+        System.out.println("Cache lookup result: " + cachedData);
+        
+        // Step 2: Business processing
+        String processedData = processConnectorLoad(cachedData);
+        
+        // Step 3: Async sub-processing
+        triggerAsyncTasks(processedData);
+        
+        System.out.println("=== connectorloadFlow2 COMPLETED ===");
+    }
+    
+    @Cacheable(value = "connectorCache", key = "#input")
+    public String getCachedData(String input) {
+        System.out.println("CACHE MISS - Loading connector data for: " + input);
+        try { Thread.sleep(2000); } catch (InterruptedException e) {}
+        return "connector-data-" + input;
+    }
+    
+    @CacheEvict(value = "connectorCache", key = "#input")
+    public void clearCache(String input) {
+        System.out.println("Cache cleared for: " + input);
+    }
+    
+    private String processConnectorLoad(String data) {
+        System.out.println("Processing connector load logic...");
+        try { Thread.sleep(3000); } catch (InterruptedException e) {}
+        return "processed-" + data;
+    }
+    
+    @Async("flowExecutor")
+    private void triggerAsyncTasks(String data) {
+        System.out.println("Async sub-tasks triggered for: " + data);
+    }
+}
+
+@RestController
+class FlowController {
+    private final ConnectorLoadService service;
+    
+    public FlowController(ConnectorLoadService service) {
+        this.service = service;
+    }
+    
+    @GetMapping("/flow/connectorloadFlow2")
+    public String triggerFlow() {
+        service.connectorLoadFlow2("load-request-" + System.currentTimeMillis());
+        return "connectorloadFlow2 triggered successfully [Flow ID: 8a0f9926-2394-489c-8228-38156fbc7f4e]";
+    }
+    
+    @GetMapping("/cache/clear")
+    public String clearCache() {
+        service.clearCache("all");
+        return "Connector cache cleared";
+    }
+}

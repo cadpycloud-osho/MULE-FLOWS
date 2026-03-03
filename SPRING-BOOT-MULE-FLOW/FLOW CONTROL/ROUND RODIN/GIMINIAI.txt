@@ -1,0 +1,150 @@
+import io.micrometer.core.instrument.Metrics;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.batch.core.*;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+@Configuration
+@EnableCaching
+@EnableScheduling
+public class UnifiedMuleMigrationConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(UnifiedMuleMigrationConfig.class);
+    
+    // Atomic index to maintain state for Round Robin
+    private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
+
+    @Autowired private JobLauncher jobLauncher;
+    @Autowired private JobRepository jobRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private BusinessService businessService;
+    @Autowired private IdempotentService idempotentService;
+    @Autowired private CacheManager cacheManager;
+    @Autowired private TemplateEngine templateEngine;
+
+    // ========================================================================
+    // ROUND ROBIN LOGIC (Replaces <round-robin>)
+    // ========================================================================
+    private String performRoundRobin(String input) {
+        List<Function<String, String>> routes = Arrays.asList(
+            businessService::routeAlpha,
+            businessService::routeBeta,
+            businessService::routeGamma
+        );
+
+        int index = Math.abs(roundRobinIndex.getAndIncrement() % routes.size());
+        log.info("Round Robin selecting route index: {}", index);
+        return routes.get(index).apply(input);
+    }
+
+    // ========================================================================
+    // FIRST SUCCESSFUL LOGIC
+    // ========================================================================
+    private String tryFirstSuccessful(String input) {
+        List<Supplier<String>> routes = Arrays.asList(
+            () -> businessService.primaryRoute(input),
+            () -> "Fallback_Success"
+        );
+        for (Supplier<String> route : routes) {
+            try { return route.get(); } 
+            catch (Exception e) { log.warn("Route failed, trying next..."); }
+        }
+        throw new RuntimeException("All First-Successful routes failed");
+    }
+
+    // ========================================================================
+    // MAIN BATCH JOB
+    // ========================================================================
+    @Scheduled(fixedRate = 60000)
+    public void runScheduledJob() throws Exception {
+        jobLauncher.run(connectorloadBatchJob(), new JobParametersBuilder()
+                .addString("runId", UUID.randomUUID().toString()).toJobParameters());
+    }
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository).start(mainStep()).build();
+    }
+
+    @Bean
+    public Step mainStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, Map<String, Object>>chunk(10, transactionManager)
+                .reader(new ListItemReader<>(Arrays.asList("ITEM1", "ITEM2", "ITEM3", "ITEM4")))
+                .processor(itemProcessor())
+                .writer(chunk -> {
+                    MDC.put("transactionId", UUID.randomUUID().toString());
+                    try {
+                        chunk.forEach(item -> log.info("Final Aggregated Write: {}", item));
+                    } finally {
+                        MDC.remove("transactionId");
+                    }
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, Map<String, Object>> itemProcessor() {
+        return item -> {
+            log.info("Step Entry Logger");
+
+            // 1. Round Robin Router
+            String rrResult = performRoundRobin(item);
+
+            // 2. Choice / First Successful logic integration
+            String finalResult = tryFirstSuccessful(rrResult);
+
+            Map<String, Object> output = new HashMap<>();
+            output.put("id", item);
+            output.put("processedVia", rrResult);
+            output.put("finalValue", finalResult);
+            
+            log.info("Step Exit Logger");
+            return output;
+        };
+    }
+
+    // ========================================================================
+    // SERVICES
+    // ========================================================================
+    @Service
+    public static class BusinessService {
+        public String routeAlpha(String in) { return "Alpha_" + in; }
+        public String routeBeta(String in) { return "Beta_" + in; }
+        public String routeGamma(String in) { return "Gamma_" + in; }
+        
+        public String primaryRoute(String in) { return "Primary_" + in; }
+    }
+
+    @Service
+    public static class IdempotentService {
+        private final Set<String> ids = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !ids.add(id); }
+    }
+
+    @Bean public Job batchJob1() { return new JobBuilder("Batch_Job1", jobRepository).start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J1"))).writer(c -> {}).build()).build(); }
+    @Bean public Job connectorloadBatchJob2() { return new JobBuilder("connectorloadBatch_Job2", jobRepository).start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager).reader(new ListItemReader<>(List.of("J2"))).writer(c -> {}).build()).build(); }
+}

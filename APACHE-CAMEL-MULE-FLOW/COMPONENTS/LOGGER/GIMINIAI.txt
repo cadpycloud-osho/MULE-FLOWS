@@ -1,0 +1,126 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MuleToCamelFullMigration extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelFullMigration());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. SETUP: IDEMPOTENT REPO ---
+        MemoryIdempotentRepository idempotentRepo = new MemoryIdempotentRepository();
+
+
+        // --- 2. LOGGER MAPPING ---
+        // Mimics <logger level="INFO" doc:id="3b02ec2c-54f1-43da-b75d-b756a61d6be9" />
+        from("direct:standardLogger")
+            .routeId("Standard_Logger")
+            .log(LoggingLevel.INFO, "Processing Message: ${body}")
+            .log(LoggingLevel.INFO, "CorrelationId: ${header.correlationId}");
+
+
+        // --- 3. CACHE & KEY INVALIDATION MAPPING ---
+        // Mimics <ee:invalidate-key> and <ee:invalidate-cache>
+        from("direct:invalidateKey")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE))
+            .setHeader(CaffeineConstants.KEY, header("targetKey"))
+            .to("caffeine-cache://myBusinessCache")
+            .log("Key invalidated: ${header.targetKey}");
+
+        from("direct:invalidateCache")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE_ALL))
+            .to("caffeine-cache://myBusinessCache")
+            .log("Full cache invalidated.");
+
+
+        // --- 4. IDEMPOTENT VALIDATOR MAPPING ---
+        from("direct:idempotentValidator")
+            .idempotentConsumer(header("messageId"), idempotentRepo)
+                .skipDuplicate(true)
+                .to("direct:mainFlow")
+            .end();
+
+
+        // --- 5. FLOW REFERENCE & DYNAMIC EVALUATE ---
+        from("direct:mainFlow")
+            .to("direct:targetSubFlow");
+
+        from("direct:targetSubFlow")
+            .to("direct:standardLogger") // Using the logger here
+            .log("Flow Ref executed (c435b561-c8a4-44e8-a875-540ce8a17b4a)");
+
+        from("direct:dynamicEvaluate")
+            .recipientList(header("dynamicTarget"));
+
+
+        // --- 6. CUSTOM BUSINESS EVENT ---
+        from("direct:customBusinessEvent")
+            .log("Event ID: 9bac1819-00f8-488f-a392-b96c63f25277 tracked.");
+
+
+        // --- 7. BATCH JOBS ---
+        // Job 1
+        from("direct:batchJob1")
+            .split(body())
+                .to("direct:Batch_Step1");
+
+        from("direct:Batch_Step1")
+            .to("direct:standardLogger")
+            .wireTap("direct:customBusinessEvent");
+
+        // Job 2
+        from("direct:connectorloadBatch_Job2")
+            .split(body())
+                .to("direct:Batch_Step2");
+
+        from("direct:Batch_Step2")
+            .log("Step 2 processing: ${body}");
+
+        // Job 3 (Aggregator)
+        from("direct:connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .to("direct:standardLogger")
+            .log("Aggregated batch processed.");
+    }
+
+    /**
+     * Aggregation Strategy for Grouping
+     */
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

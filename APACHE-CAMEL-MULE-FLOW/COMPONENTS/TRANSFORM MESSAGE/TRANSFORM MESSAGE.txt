@@ -1,0 +1,9 @@
+<ee:transform doc:name="Transform Message" doc:id="b1442b25-8e58-4396-bd12-085a674528a1" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+{
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>

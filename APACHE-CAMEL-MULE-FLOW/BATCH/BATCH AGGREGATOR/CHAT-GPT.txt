@@ -1,0 +1,71 @@
+package com.example.batch;
+
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ConnectorLoadBatchApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ConnectorLoadBatchRoute());
+        main.run(args);
+    }
+
+    // Route Definition
+    public static class ConnectorLoadBatchRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:connectorloadBatch_Job")
+                .routeId("connectorloadBatch_Job")
+
+                // Simulates <batch:process-records>
+                .split(body())
+                    .parallelProcessing()
+
+                    // Simulates <batch:step>
+                    .process(exchange -> {
+                        Object record = exchange.getIn().getBody();
+                        System.out.println("Processing record: " + record);
+                    })
+
+                .end()
+
+                // Simulates <batch:aggregator>
+                .aggregate(constant(true), new ListAggregationStrategy())
+                    .completionSize(10)        // Adjust batch size as needed
+                    .completionTimeout(5000)  // Timeout fallback
+                    .process(exchange -> {
+                        List<?> aggregated = exchange.getIn().getBody(List.class);
+                        System.out.println("Aggregated Batch: " + aggregated);
+                    })
+
+                .end();
+        }
+    }
+
+    // Custom Aggregation Strategy
+    public static class ListAggregationStrategy implements AggregationStrategy {
+
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newExchange.getIn().getBody());
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            }
+
+            List<Object> list = oldExchange.getIn().getBody(List.class);
+            list.add(newExchange.getIn().getBody());
+            return oldExchange;
+        }
+    }
+}

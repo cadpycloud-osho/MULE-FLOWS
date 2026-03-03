@@ -1,0 +1,39 @@
+package com.example.scattergather;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ScatterGatherRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ScatterGatherRoute());
+        main.run(args);
+    }
+
+    public static class ScatterGatherRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:scatterGatherRoute")
+                .routeId("scatterGatherRoute")
+
+                // Logger before scatter-gather
+                .log("INFO: Starting Scatter-Gather processing...")
+
+                // Equivalent of <scatter-gather>
+                .multicast()
+                    .parallelProcessing() // executes routes in parallel
+                    .to("direct:scatterRoute1")
+                .end()
+
+                // Logger after scatter-gather
+                .log("INFO: Scatter-Gather processing completed");
+
+            // Example route inside Scatter-Gather
+            from("direct:scatterRoute1")
+                .log("INFO: Processing inside scatter route: ${body}");
+        }
+    }
+}

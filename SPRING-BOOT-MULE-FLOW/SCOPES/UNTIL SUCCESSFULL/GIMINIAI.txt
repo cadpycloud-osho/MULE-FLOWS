@@ -1,0 +1,83 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.EnableRetry;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class RetryApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(RetryApplication.class, args);
+    }
+}
+
+// 1. Configuration to enable Retry capability
+@Configuration
+@EnableRetry
+class RetryConfig {
+    // No extra beans required for basic usage, @EnableRetry activates the infrastructure
+}
+
+// 2. Service containing the logic that needs to be retried
+@Service
+class ExternalIntegrationService {
+    private static final Logger logger = LoggerFactory.getLogger(ExternalIntegrationService.class);
+    private int attemptCounter = 0;
+
+    /**
+     * Equivalent to <until-successful maxRetries="5">
+     * value: Exceptions that trigger a retry
+     * maxAttempts: Total attempts (including the first call)
+     * backoff: Delay between retries (Equivalent to millisBetweenRetries in Mule)
+     */
+    @Retryable(
+        value = { RuntimeException.class }, 
+        maxAttempts = 5, 
+        backoff = @Backoff(delay = 2000) 
+    )
+    public String callUnreliableSystem() {
+        attemptCounter++;
+        logger.info("Attempt #{} to call external system...", attemptCounter);
+
+        // Simulating a failure for the first 3 attempts
+        if (attemptCounter < 4) {
+            logger.warn("System failed. Retrying...");
+            throw new RuntimeException("Remote Service is Down");
+        }
+
+        attemptCounter = 0; // Reset for next demo run
+        return "Success! Data retrieved on the 4th attempt.";
+    }
+
+    /**
+     * Equivalent to the processor following <until-successful> after exhaustion
+     * This runs if all 5 retries fail.
+     */
+    @Recover
+    public String recover(RuntimeException e) {
+        logger.error("All retry attempts exhausted. Final Error: {}", e.getMessage());
+        return "Fallback response: The system is currently unavailable. Please try later.";
+    }
+}
+
+// 3. Controller to trigger the flow
+@RestController
+class IntegrationController {
+    private final ExternalIntegrationService service;
+
+    public IntegrationController(ExternalIntegrationService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/retry-test")
+    public String trigger() {
+        return service.callUnreliableSystem();
+    }
+}

@@ -1,0 +1,27 @@
+package com.example.template;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class ParseTemplateApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new ParseTemplateRoute());
+        main.run(args);
+    }
+
+    public static class ParseTemplateRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:parseTemplate")
+                .routeId("parseTemplateRoute")
+
+                // Equivalent of <parse-template>
+                // Uses FreeMarker template file: src/main/resources/templates/sample.ftl
+                .to("freemarker:templates/sample.ftl");
+        }
+    }
+}

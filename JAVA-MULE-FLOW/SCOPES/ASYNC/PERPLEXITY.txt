@@ -1,0 +1,68 @@
+import java.util.concurrent.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithAsync implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithAsync.class);
+    private int counter = 0;
+    
+    // Thread pool for async processing (matches Mule async behavior)
+    private final ExecutorService asyncExecutor = Executors.newFixedThreadPool(4);
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithAsync(), 0, 2, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with Async processing started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            // Clean shutdown
+            scheduler.shutdown();
+            asyncExecutor.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        counter++;
+        LOGGER.info("MAIN FLOW: Scheduler iteration {} started at {}", counter, LocalDateTime.now());
+        
+        // Exact equivalent to <async> - fires and forgets
+        asyncProcessing();
+        
+        // Main flow continues IMMEDIATELY (non-blocking)
+        LOGGER.info("MAIN FLOW: Continued immediately after async (non-blocking) - counter={}", counter);
+    }
+    
+    // Direct equivalent to <async> component behavior
+    private void asyncProcessing() {
+        LOGGER.info("ASYNC: Submitting async task (non-blocking)");
+        
+        // Fire-and-forget async execution (MuleSoft <async> behavior)
+        CompletableFuture.runAsync(() -> {
+            executeAsyncProcessor();
+        }, asyncExecutor);
+        
+        // Main thread does NOT wait here - continues immediately
+    }
+    
+    // Child processor that runs asynchronously
+    private void executeAsyncProcessor() {
+        try {
+            // Simulate long-running async task (DB write, API call, file processing)
+            Thread.sleep(3000); // 3 seconds
+            
+            LOGGER.info("ASYNC PROCESSOR: Completed long-running task [Thread: {}] at {}", 
+                       Thread.currentThread().getName(), LocalDateTime.now());
+                       
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Async task interrupted", e);
+        }
+    }
+}

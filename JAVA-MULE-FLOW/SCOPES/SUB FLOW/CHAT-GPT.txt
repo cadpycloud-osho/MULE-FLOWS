@@ -1,0 +1,22 @@
+public class MuleSubFlowPureJava {
+
+    public static void main(String[] args) {
+
+        System.out.println("Main Flow Started");
+
+        // Equivalent to <flow-ref name="connectorloadSub_Flow"/>
+        connectorloadSub_Flow("Sample Payload");
+
+        System.out.println("Main Flow Completed");
+    }
+
+    // Equivalent to: <sub-flow name="connectorloadSub_Flow">
+    public static void connectorloadSub_Flow(String payload) {
+
+        System.out.println("Executing Sub Flow");
+        System.out.println("Received Payload: " + payload);
+
+        // Add processors here (logger, choice, DB, etc.)
+        System.out.println("Sub Flow Processing Done");
+    }
+}

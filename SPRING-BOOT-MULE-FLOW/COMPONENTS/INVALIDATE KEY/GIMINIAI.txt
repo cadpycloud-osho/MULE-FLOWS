@@ -1,0 +1,132 @@
+import io.micrometer.core.instrument.Metrics;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Configuration
+@EnableCaching
+public class CompleteMuleToSpringBatchMigration {
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private BusinessService businessService;
+
+    @Autowired
+    private IdempotentService idempotentService;
+
+    @Autowired
+    private CacheManager cacheManager;
+
+    // ========================================================================
+    // CACHE UTILITIES (Replaces <ee:invalidate-cache> and <ee:invalidate-key>)
+    // ========================================================================
+    private void invalidateEntireCache(String cacheName) {
+        if (cacheManager.getCache(cacheName) != null) {
+            cacheManager.getCache(cacheName).clear();
+        }
+    }
+
+    private void invalidateSpecificKey(String cacheName, String key) {
+        if (cacheManager.getCache(cacheName) != null) {
+            // This replaces <ee:invalidate-key>
+            cacheManager.getCache(cacheName).evict(key);
+            System.out.println("Invalidated key: " + key + " from cache: " + cacheName);
+        }
+    }
+
+    // ========================================================================
+    // SERVICES (Idempotency & Flow Reference)
+    // ========================================================================
+    @Service
+    public static class IdempotentService {
+        private final Set<String> processedIds = ConcurrentHashMap.newKeySet();
+        public boolean isDuplicate(String id) { return !processedIds.add(id); }
+    }
+
+    @Service
+    public static class BusinessService {
+        public String processLogic(String data) { return "Final_" + data; }
+    }
+
+    // ========================================================================
+    // MAIN JOB: connectorloadBatch_Job
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(mainBatchStep())
+                .build();
+    }
+
+    @Bean
+    public Step mainBatchStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager) // This is the Aggregator
+                .reader(new ListItemReader<>(Arrays.asList("RECORD_1", "RECORD_2", "RECORD_1")))
+                .processor(itemProcessor())
+                .writer(chunk -> {
+                    chunk.forEach(item -> {
+                        // REPLACING <ee:invalidate-key>
+                        // Example: Invalidating a cache entry based on the record ID being processed
+                        invalidateSpecificKey("connectorCache", item);
+                    });
+                    
+                    // Tracking Custom Event
+                    Metrics.counter("batch.job.processed", "job", "connectorloadBatch_Job").increment();
+                })
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, String> itemProcessor() {
+        return item -> {
+            // 1. Idempotent Message Validator
+            if (idempotentService.isDuplicate(item)) return null;
+
+            // 2. Dynamic Evaluate (SpEL)
+            String evaluated = new SpelExpressionParser()
+                    .parseExpression("toLowerCase()").getValue(item, String.class);
+
+            // 3. Flow Reference
+            return businessService.processLogic(evaluated);
+        };
+    }
+
+    // ========================================================================
+    // ADDITIONAL MULE JOBS MIGRATED
+    // ========================================================================
+    @Bean
+    public Job batchJob1() {
+        return new JobBuilder("Batch_Job1", jobRepository)
+                .start(new StepBuilder("S1", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J1"))).writer(c -> {}).build()).build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(new StepBuilder("S2", jobRepository).<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("J2"))).writer(c -> {}).build()).build();
+    }
+}

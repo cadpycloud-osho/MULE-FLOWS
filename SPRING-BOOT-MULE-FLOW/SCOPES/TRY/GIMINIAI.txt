@@ -1,0 +1,78 @@
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+public class TryScopeApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(TryScopeApplication.class, args);
+    }
+}
+
+// 1. Service simulating a flow with a <try> scope
+@Service
+class IntegrationService {
+    private static final Logger logger = LoggerFactory.getLogger(IntegrationService.class);
+
+    public String executeFlow(String input) {
+        logger.info("Flow started...");
+
+        String result;
+        
+        // --- START OF <try> SCOPE ---
+        try {
+            logger.info("Entering try block logic");
+            result = riskyOperation(input);
+            
+        } catch (IllegalArgumentException e) {
+            // Equivalent to <on-error-continue>
+            // We catch the error, log it, and provide a default value to "continue"
+            logger.warn("Caught expected error (On-Error-Continue). Using fallback.");
+            result = "Fallback Data";
+            
+        } catch (Exception e) {
+            // Equivalent to <on-error-propagate>
+            // We log and then re-throw (or don't catch), causing the flow to fail
+            logger.error("Critical error in try block (On-Error-Propagate): {}", e.getMessage());
+            throw e; 
+        } finally {
+            // Logic here runs regardless of success or failure
+            logger.info("Cleaning up resources (Finally)");
+        }
+        // --- END OF <try> SCOPE ---
+
+        return "Flow Result: " + result;
+    }
+
+    private String riskyOperation(String input) {
+        if ("error".equalsIgnoreCase(input)) {
+            throw new IllegalArgumentException("Invalid input provided!");
+        } else if ("fatal".equalsIgnoreCase(input)) {
+            throw new RuntimeException("System failure!");
+        }
+        return "Success for " + input;
+    }
+}
+
+// 2. Controller to trigger the flow
+@RestController
+class TryController {
+    private final IntegrationService service;
+
+    public TryController(IntegrationService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/test")
+    public String test(@RequestParam String type) {
+        try {
+            return service.executeFlow(type);
+        } catch (Exception e) {
+            return "Global Handler: Flow failed with " + e.getMessage();
+        }
+    }

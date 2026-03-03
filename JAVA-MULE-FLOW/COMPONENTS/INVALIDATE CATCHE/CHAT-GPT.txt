@@ -1,0 +1,53 @@
+package com.example.cache;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+@SpringBootApplication
+@RestController
+public class CacheInvalidateApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(CacheInvalidateApplication.class, args);
+    }
+
+    // Simulated Cache Store (like Mule EE Cache)
+    private ConcurrentHashMap<String, String> cacheStore = new ConcurrentHashMap<>();
+
+
+    // Store value in cache
+    @PostMapping("/cache")
+    public String storeCache(@RequestParam String key, @RequestParam String value) {
+        cacheStore.put(key, value);
+        return "Value cached successfully";
+    }
+
+
+    // Fetch from cache
+    @GetMapping("/cache")
+    public String getCache(@RequestParam String key) {
+        return cacheStore.getOrDefault(key, "No cache found");
+    }
+
+
+    /**
+     * Mule Equivalent:
+     * <ee:invalidate-cache/>
+     */
+    @DeleteMapping("/cache")
+    public String invalidateCache(@RequestParam(required = false) String key) {
+
+        // Invalidate specific key
+        if (key != null) {
+            cacheStore.remove(key);
+            return "Cache invalidated for key: " + key;
+        }
+
+        // Invalidate entire cache
+        cacheStore.clear();
+        return "Entire cache invalidated";
+    }
+}

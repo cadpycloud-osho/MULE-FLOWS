@@ -1,0 +1,123 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class MuleToCamelUnifiedSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. ERROR HANDLING ---
+        onException(Exception.class)
+            .routeId("global-error-handler")
+            .handled(false)
+            .log(LoggingLevel.ERROR, "Error: ${exception.message}");
+
+
+        // --- 2. ROUND ROBIN MAPPING ---
+        // Mimics <round-robin doc:id="d566837b-fe6b-416b-924e-d3721bd5444a" />
+        from("direct:roundRobinLogic")
+            .routeId("Round_Robin_Route")
+            .log(LoggingLevel.INFO, "Starting Round Robin distribution (fde7911e-94b7-4649-aa94-ea13b2998fc2)")
+            .loadBalance().roundRobin()
+                .to("direct:serviceA")
+                .to("direct:serviceB")
+                .to("direct:serviceC")
+            .end()
+            .log(LoggingLevel.INFO, "Round Robin distribution complete (9e9bd364-6118-4e98-b13a-55ad89e37bd3)");
+
+
+        // --- 3. SCHEDULER & CONTEXT ---
+        from("timer:batchTrigger?period=60000").to("direct:mainFlow");
+
+        MemoryIdempotentRepository idempotentRepo = new MemoryIdempotentRepository();
+
+        interceptFrom()
+            .process(exchange -> {
+                String txId = exchange.getIn().getHeader("X-Transaction-ID", String.class);
+                if (txId == null) txId = UUID.randomUUID().toString();
+                exchange.setProperty("transactionId", txId);
+            });
+
+
+        // --- 4. CORE COMPONENTS (TRANSFORM, TEMPLATE, LOGGER) ---
+        from("direct:transformMessage")
+            .transform().groovy("def map = [:]; return map");
+
+        from("direct:parseTemplate")
+            .to("mustache:templates/myTemplate.mustache");
+
+        from("direct:standardLogger")
+            .log(LoggingLevel.INFO, "TxID: ${exchangeProperty.transactionId} - Body: ${body}");
+
+
+        // --- 5. CACHE & IDEMPOTENCY ---
+        from("direct:invalidateKey")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE))
+            .to("caffeine-cache://myBusinessCache");
+
+        from("direct:idempotentValidator")
+            .idempotentConsumer(header("messageId"), idempotentRepo)
+                .skipDuplicate(true)
+                .to("direct:mainFlow")
+            .end();
+
+
+        // --- 6. FLOW LOGIC ---
+        from("direct:mainFlow")
+            .to("direct:roundRobinLogic")
+            .to("direct:targetSubFlow");
+
+        from("direct:targetSubFlow")
+            .log("Executing sub-flow (c435b561-c8a4-44e8-a875-540ce8a17b4a)");
+
+        // --- 7. BATCH JOBS ---
+        from("direct:connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Aggregated batch processing complete.");
+
+        // Dummy services for Round Robin demonstration
+        from("direct:serviceA").log("Routed to Service A");
+        from("direct:serviceB").log("Routed to Service B");
+        from("direct:serviceC").log("Routed to Service C");
+    }
+
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

@@ -1,0 +1,44 @@
+package com.example.raiseerror;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class RaiseErrorApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(RaiseErrorApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(RaiseErrorApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        logger.info("Flow started");
+
+        try {
+            validateInput(null);
+        } catch (Exception e) {
+            logger.error("Error caught in error-handler: {}", e.getMessage());
+        }
+
+        logger.info("Flow finished");
+    }
+
+    // Equivalent to <raise-error>
+    private void validateInput(String input) {
+
+        if (input == null) {
+
+            // Equivalent to raise-error
+            throw new RuntimeException("CUSTOM:INVALID_DATA - Invalid input received");
+        }
+
+        logger.info("Input is valid");
+    }
+}

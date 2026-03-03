@@ -1,0 +1,75 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FirstSuccessfulRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <first-successful> pattern
+        from("direct:firstSuccessful")
+            .routeId("First_Successful")
+            .log("INFO", "Logger1 [doc:id=fde7911e-94b7-4649-aa94-ea13b2998fc2]: Starting - ${body}")
+            .firstSuccessful(
+                // First processor/logger (executes first)
+                new org.apache.camel.Processor() {
+                    @Override
+                    public void process(Exchange exchange) throws Exception {
+                        log.info("Logger1: Processing {}", exchange.getIn().getBody());
+                        // Simulate conditional success/failure
+                        String body = exchange.getIn().getBody(String.class);
+                        if (body.contains("success1")) {
+                            exchange.getIn().setBody("SUCCESS: Logger1 processed");
+                        } else {
+                            throw new RuntimeException("Logger1 failed");
+                        }
+                    }
+                },
+                
+                // Second logger (backup - executes if first fails)
+                new org.apache.camel.Processor() {
+                    @Override
+                    public void process(Exchange exchange) throws Exception {
+                        log.info("Logger2 [doc:id=9e9bd364-6118-4e98-b13a-55ad89e37bd3]: Processing {}", 
+                                exchange.getIn().getBody());
+                        exchange.getIn().setBody("SUCCESS: Logger2 processed (backup)");
+                    }
+                }
+            )
+            .log("INFO", "First successful completed: ${body}");
+
+        // Alternative DSL approach matching MuleSoft structure exactly
+        from("direct:firstSuccessfulDsl")
+            .routeId("First_Successful_DSL")
+            .log("INFO", "Pre-first-successful: ${body}")
+            .doTry()
+                .process(logger1Processor())
+                .doCatch(Exception.class)
+                    .process(logger2Processor())
+                .end()
+            .end()
+            .log("INFO", "DSL first-successful result: ${body}");
+    }
+
+    private org.apache.camel.Processor logger1Processor() {
+        return exchange -> {
+            String body = exchange.getIn().getBody(String.class);
+            log.info("Logger1 [fde7911e-94b7-4649-aa94-ea13b2998fc2]: {}", body);
+            if (!body.contains("success1")) {
+                throw new RuntimeException("Logger1 condition not met");
+            }
+            exchange.getIn().setBody("Logger1 succeeded");
+        };
+    }
+
+    private org.apache.camel.Processor logger2Processor() {
+        return exchange -> {
+            log.info("Logger2 [9e9bd364-6118-4e98-b13a-55ad89e37bd3]: Backup processing");
+            exchange.getIn().setBody("Logger2 backup succeeded");
+        };
+    }
+}

@@ -1,0 +1,56 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class TryScopeRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <try>
+        from("direct:tryScope")
+            .routeId("Try")
+            .log("Entering try scope [doc:id=ecfd7539-6329-46ab-a84b-c502b9d86beb]")
+            .doTry()
+                .process(tryProcessor())     // TRY block - may throw exception
+                .log("Try block success: ${body}")
+            .doCatch(Exception.class)
+                .log("CATCH block: ${exception.message}")
+                .process(catchProcessor())
+                .setBody(simple("Handled error: ${exception.message}"))
+            .doFinally()
+                .log("FINALLY block always executes")
+                .process(finallyProcessor())
+            .end()
+            .log("Try scope completed: ${body}");
+
+    }
+
+    private org.apache.camel.Processor tryProcessor() {
+        return exchange -> {
+            // Simulate business logic that might fail
+            String input = exchange.getIn().getBody(String.class);
+            if (input.contains("error")) {
+                throw new RuntimeException("Simulated error in try block");
+            }
+            exchange.getIn().setBody("Success: " + input);
+        };
+    }
+
+    private org.apache.camel.Processor catchProcessor() {
+        return exchange -> {
+            exchange.getMessage().setHeader("doc.id", "ecfd7539-6329-46ab-a84b-c502b9d86beb");
+            exchange.getMessage().setHeader("errorHandled", true);
+        };
+    }
+
+    private org.apache.camel.Processor finallyProcessor() {
+        return exchange -> {
+            exchange.getMessage().setHeader("tryScopeCompleted", true);
+            exchange.getMessage().setHeader("cleanupTime", System.currentTimeMillis());
+        };
+    }
+}

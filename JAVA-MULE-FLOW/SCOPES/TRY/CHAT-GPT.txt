@@ -1,0 +1,30 @@
+public class MuleTryPureJava {
+
+    public static void main(String[] args) {
+
+        System.out.println("Flow Started");
+
+        // Equivalent to <try>
+        try {
+
+            System.out.println("Inside Try Scope");
+
+            // Add your Mule processors here
+            performOperation();
+
+            System.out.println("Try Scope Completed Successfully");
+
+        } catch (Exception e) {
+
+            // Equivalent to Mule error-handler inside try
+            System.out.println("Error handled inside Try scope: " + e.getMessage());
+        }
+
+        System.out.println("Flow Completed");
+    }
+
+    private static void performOperation() {
+        // Simulated processing logic
+        System.out.println("Performing operation...");
+    }
+}

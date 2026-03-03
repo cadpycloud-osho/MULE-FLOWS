@@ -1,0 +1,60 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@SpringBootApplication
+public class RaiseErrorApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(RaiseErrorApp.class, args);
+	}
+}
+
+@RestController
+class RaiseErrorController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(RaiseErrorController.class);
+
+	@GetMapping("/trigger-error")
+	public String triggerError() {
+		// This is the equivalent of:
+		// <raise-error doc:name="Raise error" ... />
+		log.info("About to raise an error (like Mule <raise-error>)");
+		throw new BusinessLogicException("Simulated error raised by business logic");
+	}
+
+	@GetMapping("/safe-path")
+	public String safePath() {
+		return "This path does not raise an error";
+	}
+}
+
+// Custom exception type representing the "raised" error
+class BusinessLogicException extends RuntimeException {
+	public BusinessLogicException(String message) {
+		super(message);
+	}
+}
+
+// This is the equivalent of an error-handler that catches the raised error
+@RestControllerAdvice
+class RaiseErrorErrorHandler {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(RaiseErrorErrorHandler.class);
+
+	@ExceptionHandler(BusinessLogicException.class)
+	public String handleBusinessLogicError(BusinessLogicException ex) {
+		log.warn("Caught raised error (like Mule error-handler): {}", ex.getMessage());
+		return "{\"error\":\"RAISED_ERROR\",\"message\":\"" +
+			   ex.getMessage() + "\"}";
+	}
+}

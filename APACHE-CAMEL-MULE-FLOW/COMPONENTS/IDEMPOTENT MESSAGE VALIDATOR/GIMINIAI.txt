@@ -1,0 +1,112 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import java.util.ArrayList;
+import java.util.List;
+
+public class CamelMuleMigrationFinal extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new CamelMuleMigrationFinal());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // 1. IDEMPOTENT REPOSITORY 
+        // Mimics the Object Store used by Mule's Idempotent Message Validator.
+        // For production, you'd use JdbcIdempotentRepository or HazelcastIdempotentRepository.
+        MemoryIdempotentRepository repo = new MemoryIdempotentRepository();
+
+        // --- IDEMPOTENT VALIDATOR MAPPING ---
+        from("direct:idempotentValidator")
+            .routeId("Idempotent_Validator")
+            // Assuming 'messageId' is the unique identifier (like a UUID or Order ID)
+            .idempotentConsumer(header("messageId"), repo)
+                .skipDuplicate(true) // If duplicate is found, it stops here
+                .log("New unique message received: ${header.messageId}")
+                .to("direct:mainFlow")
+            .end();
+
+
+        // --- FLOW REFERENCE MAPPING ---
+        from("direct:mainFlow")
+            .routeId("Main_Flow")
+            .to("direct:targetSubFlow");
+
+        from("direct:targetSubFlow")
+            .routeId("Target_SubFlow")
+            .log("Executing flow logic (c435b561-c8a4-44e8-a875-540ce8a17b4a)");
+
+
+        // --- DYNAMIC EVALUATE MAPPING ---
+        from("direct:dynamicEvaluate")
+            .routeId("Dynamic_Evaluate")
+            .recipientList(header("dynamicTarget"));
+
+
+        // --- CUSTOM BUSINESS EVENT MAPPING ---
+        from("direct:customBusinessEvent")
+            .routeId("Custom_Business_Event")
+            .log("Tracking Business Event ID: 9bac1819-00f8-488f-a392-b96c63f25277");
+
+
+        // --- BATCH JOB 1: connectorloadBatch_Job1 ---
+        from("direct:batchJob1")
+            .routeId("batchJob1")
+            .split(body())
+                .to("direct:Batch_Step1");
+
+        from("direct:Batch_Step1")
+            .wireTap("direct:customBusinessEvent")
+            .to("direct:idempotentValidator") // Validating uniqueness inside batch
+            .log("Step 1 processed record: ${body}");
+
+
+        // --- BATCH JOB 2: connectorloadBatch_Job2 ---
+        from("direct:connectorloadBatch_Job2")
+            .routeId("connectorloadBatch_Job2")
+            .split(body())
+                .to("direct:Batch_Step2");
+
+        from("direct:Batch_Step2")
+            .log("Step 2 processed record: ${body}");
+
+
+        // --- BATCH JOB 3: connectorloadBatch_Job (Aggregator) ---
+        from("direct:connectorloadBatch_Job")
+            .routeId("connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Aggregated batch handled. Size: ${body.size}");
+    }
+
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

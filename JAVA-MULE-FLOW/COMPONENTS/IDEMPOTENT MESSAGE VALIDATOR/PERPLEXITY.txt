@@ -1,0 +1,135 @@
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
+
+public class IdempotentMessageValidator {
+    private static final Logger logger = LoggerFactory.getLogger(IdempotentMessageValidator.class);
+    
+    private final ConcurrentHashMap<String, MessageEntry> processedMessages = new ConcurrentHashMap<>();
+    private final int entryTtlSeconds;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    
+    public static class MessageEntry {
+        private final long timestamp;
+        private final String payloadHash;
+        
+        public MessageEntry(String payloadHash) {
+            this.timestamp = System.currentTimeMillis();
+            this.payloadHash = payloadHash;
+        }
+        
+        public boolean isExpired(long ttlSeconds) {
+            return (System.currentTimeMillis() - timestamp) > (ttlSeconds * 1000);
+        }
+        
+        public String getPayloadHash() {
+            return payloadHash;
+        }
+    }
+    
+    public IdempotentMessageValidator(int entryTtlSeconds) {
+        this.entryTtlSeconds = entryTtlSeconds;
+    }
+    
+    public boolean validateAndProcess(Object payload, String idExpression) {
+        try {
+            // Generate unique ID based on expression (simplified - could use DataWeave equivalent)
+            String messageId = generateMessageId(payload, idExpression);
+            
+            // Check if message already processed
+            MessageEntry existing = processedMessages.get(messageId);
+            if (existing != null) {
+                if (!existing.isExpired(entryTtlSeconds)) {
+                    logger.warn("Duplicate message detected with ID: {}", messageId);
+                    return false; // Duplicate - block processing
+                } else {
+                    // Expired entry, clean up
+                    processedMessages.remove(messageId);
+                }
+            }
+            
+            // Store new message entry
+            String payloadHash = generatePayloadHash(payload);
+            processedMessages.put(messageId, new MessageEntry(payloadHash));
+            
+            logger.info("Message processed successfully with ID: {}", messageId);
+            return true; // Unique message - allow processing
+            
+        } catch (Exception e) {
+            logger.error("Error in idempotent validation", e);
+            return true; // Allow processing on error (fail-open)
+        }
+    }
+    
+    private String generateMessageId(Object payload, String idExpression) {
+        // Simplified ID generation - in MuleSoft this would be a DataWeave expression
+        // For demo purposes, using payload hash or simple field extraction
+        if (idExpression != null && idExpression.contains("queryParams.id")) {
+            // Simulate extracting from query params - would need actual request context
+            return "query_" + UUID.randomUUID().toString();
+        }
+        return generatePayloadHash(payload);
+    }
+    
+    private String generatePayloadHash(Object payload) {
+        try {
+            if (payload instanceof String) {
+                return String.valueOf(payload.hashCode());
+            }
+            String json = objectMapper.writeValueAsString(payload);
+            return String.valueOf(json.hashCode());
+        } catch (Exception e) {
+            return String.valueOf(payload.hashCode());
+        }
+    }
+    
+    public void cleanupExpiredEntries() {
+        processedMessages.entrySet().removeIf(entry -> entry.getValue().isExpired(entryTtlSeconds));
+    }
+    
+    // Usage example
+    public static void main(String[] args) {
+        IdempotentMessageValidator validator = new IdempotentMessageValidator(60); // 60 seconds TTL
+        
+        // First message - should pass
+        boolean firstResult = validator.validateAndProcess("{\"orderId\":\"123\"}", null);
+        System.out.println("First message: " + firstResult); // true
+        
+        // Duplicate message - should be blocked
+        boolean secondResult = validator.validateAndProcess("{\"orderId\":\"123\"}", null);
+        System.out.println("Duplicate message: " + secondResult); // false
+        
+        // Different message - should pass
+        boolean thirdResult = validator.validateAndProcess("{\"orderId\":\"456\"}", null);
+        System.out.println("Different message: " + thirdResult); // true
+    }
+}
+
+
+
+
+MuleSoft Equivalent Mapping:
+
+text
+MuleSoft XML: <idempotent-message-validator idExpression="#[attributes.queryParams.id]"/>
+Java:         validator.validateAndProcess(payload, "queryParams.id")
+Dependencies needed:
+
+
+
+
+
+xml
+<dependency>
+    <groupId>com.fasterxml.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>2.15.2</version>
+</dependency>
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>

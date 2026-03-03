@@ -1,0 +1,73 @@
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.configuration.annotation.JobBuilderFactory;
+import org.springframework.batch.core.configuration.annotation.StepBuilderFactory;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.Arrays;
+import java.util.List;
+
+@SpringBootApplication
+@EnableBatchProcessing
+public class BatchJobApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(BatchJobApplication.class, args);
+        // To run the job programmatically, autowire JobLauncher and Job, create JobParameters, and call jobLauncher.run(job, params)
+    }
+
+    @Configuration
+    static class BatchConfig {
+
+        @Autowired
+        private JobBuilderFactory jobBuilderFactory;
+
+        @Autowired
+        private StepBuilderFactory stepBuilderFactory;
+
+        @Bean
+        public ItemReader<String> reader() {
+            return new ListItemReader<>(Arrays.asList("record1", "record2", "record3"));
+        }
+
+        @Bean
+        public ItemProcessor<String, String> processor() {
+            return item -> "processed-" + item;
+        }
+
+        @Bean
+        public ItemWriter<String> aggregatorWriter() {
+            return items -> {
+                // Simulate Mule Batch Aggregator - aggregates items in chunks and processes batch
+                System.out.println("Aggregated and processing batch of " + items.size() + " records: " + items);
+                // Here you can implement custom aggregation logic, e.g., group, summarize, bulk insert
+            };
+        }
+
+        @Bean
+        public Step batchStep() {
+            return stepBuilderFactory.get("Batch_Step")
+                    .<String, String>chunk(100)  // Default block size similar to Mule
+                    .reader(reader())
+                    .processor(processor())
+                    .writer(aggregatorWriter())
+                    .build();
+        }
+
+        @Bean
+        public Job connectorloadBatch_Job() {
+            return jobBuilderFactory.get("connectorloadBatch_Job")
+                    .start(batchStep())
+                    .build();
+        }
+    }
+}

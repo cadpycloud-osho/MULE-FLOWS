@@ -1,0 +1,109 @@
+import io.micrometer.core.instrument.Metrics;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+
+@Configuration
+public class FinalConsolidatedBatchConfig {
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private BusinessService businessService; // Replaces Flow Reference target
+
+    // ========================================================================
+    // FLOW REFERENCE TARGET (Replaces the referenced <flow>)
+    // ========================================================================
+    @Service
+    public static class BusinessService {
+        public String processLogic(String data) {
+            System.out.println("Executing Flow-Ref Logic for: " + data);
+            return "Processed_" + data;
+        }
+    }
+
+    // ========================================================================
+    // UTILITIES (Tracking & Dynamic Eval)
+    // ========================================================================
+    private void trackEvent(String job, String status) {
+        Metrics.counter("batch.event", "job", job, "status", status).increment();
+    }
+
+    private Object dynamicEval(String script, Object context) {
+        ExpressionParser parser = new SpelExpressionParser();
+        return parser.parseExpression(script).getValue(context);
+    }
+
+    // ========================================================================
+    // JOB 1: Batch_Step1
+    // ========================================================================
+    @Bean
+    public Job batchJob1() {
+        return new JobBuilder("Batch_Job1", jobRepository)
+                .start(new StepBuilder("Batch_Step1", jobRepository)
+                        .<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("A1")))
+                        .writer(items -> trackEvent("Batch_Job1", "SUCCESS"))
+                        .build()).build();
+    }
+
+    // ========================================================================
+    // JOB 2: connectorloadBatch_Job2
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(new StepBuilder("Batch_Step2", jobRepository)
+                        .<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("B1")))
+                        .writer(items -> trackEvent("connectorloadBatch_Job2", "SUCCESS"))
+                        .build()).build();
+    }
+
+    // ========================================================================
+    // JOB 3: connectorloadBatch_Job (Aggregator + Dynamic Eval + Flow Ref)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(mainBatchStep())
+                .build();
+    }
+
+    @Bean
+    public Step mainBatchStep() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager) // Aggregator logic
+                .reader(new ListItemReader<>(Arrays.asList("Data1", "Data2")))
+                .processor(item -> {
+                    // 1. Dynamic Evaluate
+                    String evaluated = (String) dynamicEval("toUpperCase()", item);
+                    
+                    // 2. Flow Reference (Calling the Service)
+                    return businessService.processLogic(evaluated);
+                })
+                .writer(chunk -> {
+                    System.out.println("Aggregator writing: " + chunk.size() + " items");
+                    trackEvent("connectorloadBatch_Job", "COMPLETED");
+                })
+                .build();
+    }
+}

@@ -1,0 +1,82 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.UUID;
+
+@SpringBootApplication
+public class TransactionIdApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(TransactionIdApp.class, args);
+	}
+}
+
+/**
+ * Interceptor that sets a transaction ID for each request (like Mule Set Transaction Id)
+ */
+@Component
+class TransactionIdInterceptor implements HandlerInterceptor {
+
+	private static final String TX_ID_HEADER = "X-Transaction-Id";
+	private static final String MDC_KEY = "transactionId";
+
+	@Override
+	public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
+	                         Object handler) {
+		String txId = request.getHeader(TX_ID_HEADER);
+		if (txId == null || txId.isBlank()) {
+			txId = UUID.randomUUID().toString();
+		}
+		MDC.put(MDC_KEY, txId);
+		return true;
+	}
+
+	@Override
+	public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+	                            Object handler, Exception ex) {
+		MDC.remove("transactionId");
+	}
+}
+
+/**
+ * Web config that registers the interceptor globally
+ */
+@Configuration
+class WebConfig implements WebMvcConfigurer {
+
+	@Override
+	public void addInterceptors(InterceptorRegistry registry) {
+		registry.addInterceptor(new TransactionIdInterceptor());
+	}
+}
+
+/**
+ * Example controller: logs and returns the transaction ID
+ */
+@RestController
+class TransactionController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(TransactionController.class);
+
+	@GetMapping("/hello")
+	public String hello() {
+		String txId = MDC.get("transactionId");
+		log.info("Handling request with transaction ID: {}", txId);
+		return "Transaction ID: " + txId;
+	}
+}

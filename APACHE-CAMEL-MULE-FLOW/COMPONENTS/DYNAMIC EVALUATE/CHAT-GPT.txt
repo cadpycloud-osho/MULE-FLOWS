@@ -1,0 +1,32 @@
+package com.example.dynamic;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+
+public class DynamicEvaluateApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new DynamicEvaluateRoute());
+        main.run(args);
+    }
+
+    public static class DynamicEvaluateRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            from("direct:dynamicEvaluate")
+                .routeId("dynamicEvaluateRoute")
+
+                // Equivalent of <ee:dynamic-evaluate>
+                // Evaluates dynamic Simple expression from header "expression"
+                .choice()
+                    .when(simple("${header.expression} != null"))
+                        .setBody().simple("${header.expression}")
+                    .otherwise()
+                        .log("No dynamic expression provided")
+                .end();
+        }
+    }
+}

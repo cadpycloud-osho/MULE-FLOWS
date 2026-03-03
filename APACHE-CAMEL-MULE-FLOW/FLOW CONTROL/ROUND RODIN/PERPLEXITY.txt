@@ -1,0 +1,60 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.processor.idempotent.MemoryIdempotentRepository;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RoundRobinRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <round-robin> pattern
+        from("direct:roundRobin")
+            .routeId("Round_Robin")
+            .log("INFO", "Logger1 [doc:id=fde7911e-94b7-4649-aa94-ea13b2998fc2]: ${body}")
+            .resequence(header("messageId"))
+                .batchSize(2)  // Round-robin between 2 loggers
+                .batchTimeout(100)
+            .end()
+            .log("INFO", "Logger2 [doc:id=9e9bd364-6118-4e98-b13a-55ad89e37bd3]: ${body}")
+            .process(roundRobinProcessor());
+
+        // Alternative: Explicit round-robin using recipientList with memory index
+        from("direct:roundRobinExplicit")
+            .routeId("Round_Robin_Explicit")
+            .setHeader("roundRobinIndex", simple("${exchangeProperty.roundRobinIndex} % 2"))
+            .choice()
+                .when(header("roundRobinIndex").isEqualTo(0))
+                    .log("INFO", "Logger1 [fde7911e-...]: Round 1 - ${body}")
+                    .process(logger1Processor())
+                .otherwise()
+                    .log("INFO", "Logger2 [9e9bd364-...]: Round 2 - ${body}")
+                    .process(logger2Processor())
+            .end();
+    }
+
+    private org.apache.camel.Processor roundRobinProcessor() {
+        return exchange -> {
+            int index = exchange.getProperty("CamelBatchIndex", Integer.class, 0);
+            exchange.getIn().setHeader("roundRobinIndex", index);
+            exchange.getIn().setBody("Round-robin processed: " + index);
+        };
+    }
+
+    private org.apache.camel.Processor logger1Processor() {
+        return exchange -> {
+            exchange.getIn().setHeader("doc.id.1", "fde7911e-94b7-4649-aa94-ea13b2998fc2");
+            exchange.getIn().setBody("Logger1 processed");
+        };
+    }
+
+    private org.apache.camel.Processor logger2Processor() {
+        return exchange -> {
+            exchange.getIn().setHeader("doc.id.2", "9e9bd364-6118-4e98-b13a-55ad89e37bd3");
+            exchange.getIn().setBody("Logger2 processed");
+        };
+    }
+}

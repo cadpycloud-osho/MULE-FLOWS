@@ -1,0 +1,55 @@
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import java.util.UUID;
+
+/**
+ * Java implementation of the <tracking:transaction> component.
+ * This class demonstrates how to set, use, and clear a Transaction ID 
+ * (Correlation ID) using SLF4J MDC.
+ */
+public class TransactionTracker {
+
+    private static final Logger logger = LoggerFactory.getLogger(TransactionTracker.class);
+    
+    // The key used in logging patterns (equivalent to the 'id' in Mule tracking)
+    private static final String TRANSACTION_ID_KEY = "transactionId";
+
+    public static void main(String[] args) {
+        TransactionTracker tracker = new TransactionTracker();
+
+        // Simulate an incoming request
+        String customId = "TRANS-ORD-99"; // This could be #[payload.orderId] in Mule
+        
+        tracker.processRequest(customId);
+        
+        // Demonstrate a second request with a generated UUID
+        tracker.processRequest(UUID.randomUUID().toString());
+    }
+
+    /**
+     * Replicates <tracking:transaction id="#[vars.myId]" />
+     */
+    public void processRequest(String businessId) {
+        try {
+            // 1. Set the Transaction ID (The "Set Transaction Id" operation)
+            // This attaches the ID to the current thread's context.
+            MDC.put(TRANSACTION_ID_KEY, businessId);
+
+            // 2. Logging automatically picks up this ID
+            logger.info("Started processing transaction.");
+            performBusinessLogic();
+            logger.info("Finished processing transaction.");
+
+        } finally {
+            // 3. IMPORTANT: Always clear the MDC when the "flow" ends
+            // This prevents the ID from leaking to other threads (Mule handles this automatically)
+            MDC.remove(TRANSACTION_ID_KEY);
+        }
+    }
+
+    private void performBusinessLogic() {
+        // Notice we don't pass the ID as a parameter, but the log will show it!
+        logger.info("Executing database update...");
+    }
+}

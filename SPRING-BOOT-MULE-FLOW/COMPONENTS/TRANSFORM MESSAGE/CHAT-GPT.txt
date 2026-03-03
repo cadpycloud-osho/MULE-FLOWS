@@ -1,0 +1,34 @@
+package com.example.transformdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+public class TransformMessageApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(TransformMessageApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("Executing Transform Message...");
+
+        // Equivalent to DataWeave output application/java ---
+        Map<String, Object> payload = transformMessage();
+
+        System.out.println("Transformed Payload: " + payload);
+    }
+
+    // Equivalent to DataWeave transformation
+    private Map<String, Object> transformMessage() {
+
+        // DataWeave returned empty object {}
+        return new HashMap<>();
+    }
+}

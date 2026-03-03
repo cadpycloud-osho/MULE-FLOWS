@@ -1,0 +1,43 @@
+package com.example.errorpropagate;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class OnErrorPropagateApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(OnErrorPropagateApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(OnErrorPropagateApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        logger.info("Flow started");
+
+        try {
+            executeBusinessLogic();
+        } catch (Exception e) {
+
+            // Equivalent to logException="true"
+            logger.error("Exception occurred - propagating error", e);
+
+            // Equivalent to on-error-propagate
+            throw e;   // rethrow → flow fails
+        }
+
+        // This will NOT execute if exception occurs
+        logger.info("Flow completed successfully");
+    }
+
+    private void executeBusinessLogic() {
+        logger.info("Executing business logic...");
+        throw new RuntimeException("Critical failure!");
+    }
+}

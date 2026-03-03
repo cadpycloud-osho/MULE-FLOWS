@@ -1,0 +1,33 @@
+package com.example.dynamic;
+
+import org.springframework.stereotype.Component;
+
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineManager;
+import javax.script.ScriptException;
+
+// =====================================================
+// Mule: <ee:dynamic-evaluate />
+// Java Equivalent: Runtime Script Executor
+// =====================================================
+
+@Component
+public class DynamicEvaluateService {
+
+    private ScriptEngine engine;
+
+    public DynamicEvaluateService() {
+        ScriptEngineManager manager = new ScriptEngineManager();
+        engine = manager.getEngineByName("JavaScript"); // Runtime evaluation
+    }
+
+    public Object evaluate(String dynamicLogic) {
+        try {
+            Object result = engine.eval(dynamicLogic);
+            System.out.println("Dynamic Execution Result: " + result);
+            return result;
+        } catch (ScriptException e) {
+            throw new RuntimeException("Dynamic Evaluation Failed", e);
+        }
+    }
+}

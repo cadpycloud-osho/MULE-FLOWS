@@ -1,0 +1,65 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.component.caffeine.cache.CaffeineCacheManager;
+import org.springframework.stereotype.Component;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
+@Component
+public class InvalidateKeyRoute extends RouteBuilder {
+
+    private final ConcurrentMap<String, Object> cacheStore = new ConcurrentHashMap<>();
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft ee:invalidate-key
+        from("direct:invalidateKey")
+            .routeId("Invalidate_Key")
+            .log("Invalidating key before: ${header.key}")
+            .process(invalidateKeyProcessor())
+            .log("Key invalidated: ${header.key}");
+
+        // Dynamic key invalidation
+        from("direct:dynamicInvalidateKey")
+            .routeId("Dynamic_Invalidate_Key")
+            .process(dynamicInvalidateKeyProcessor());
+    }
+
+    private org.apache.camel.Processor invalidateKeyProcessor() {
+        return exchange -> {
+            String key = exchange.getIn().getHeader("key", String.class);
+            String cacheName = exchange.getIn().getHeader("cacheName", "default", String.class);
+            
+            if (key != null) {
+                // Invalidate specific key (ee:invalidate-key equivalent)
+                cacheStore.remove(key);
+                exchange.getIn().setBody("Key '" + key + "' invalidated from cache '" + cacheName + "'");
+                exchange.getMessage().setHeader("keyInvalidated", true);
+            }
+        };
+    }
+
+    private org.apache.camel.Processor dynamicInvalidateKeyProcessor() {
+        return exchange -> {
+            Object keys = exchange.getIn().getHeader("keys");
+            
+            if (keys instanceof String[]) {
+                int count = 0;
+                for (String key : (String[]) keys) {
+                    cacheStore.remove(key);
+                    count++;
+                }
+                exchange.getIn().setBody("Invalidated " + count + " keys");
+            } else {
+                String singleKey = exchange.getIn().getHeader("key", String.class);
+                if (singleKey != null) {
+                    cacheStore.remove(singleKey);
+                    exchange.getIn().setBody("Single key '" + singleKey + "' invalidated");
+                }
+            }
+        };
+    }
+}

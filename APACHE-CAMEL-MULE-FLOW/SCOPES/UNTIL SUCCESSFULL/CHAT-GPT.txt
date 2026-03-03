@@ -1,0 +1,41 @@
+package com.example.retry;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.processor.RedeliveryPolicy;
+
+public class UntilSuccessfulRouteApplication {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new UntilSuccessfulRoute());
+        main.run(args);
+    }
+
+    public static class UntilSuccessfulRoute extends RouteBuilder {
+
+        @Override
+        public void configure() {
+
+            // Equivalent of <until-successful maxRetries="5">
+            from("direct:untilSuccessfulRoute")
+                .routeId("untilSuccessfulRoute")
+
+                .errorHandler(defaultErrorHandler()
+                        .maximumRedeliveries(5)
+                        .redeliveryDelay(1000))  // retry delay in ms
+                        
+                .process(exchange -> {
+                    // Simulate processing that might fail
+                    Object body = exchange.getIn().getBody();
+                    System.out.println("Processing: " + body);
+
+                    if (body == null) {
+                        throw new RuntimeException("Body is null, will retry");
+                    }
+                })
+
+                .log("Processing succeeded: ${body}");
+        }
+    }
+}

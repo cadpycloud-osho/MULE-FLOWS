@@ -1,0 +1,60 @@
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Java implementation of the <parse-template> component.
+ * This class mimics MuleSoft's ability to take a template string
+ * and inject dynamic variables into placeholders.
+ */
+public class TemplateParser {
+
+    public static void main(String[] args) {
+        TemplateParser parser = new TemplateParser();
+
+        // 1. The "Template" (Equivalent to the external .html or .txt file in Mule)
+        // Mule syntax: Hello #[vars.name], your order #[payload.orderId] is ready.
+        String template = "Hello ${name}, your order ${orderId} is ${status}.";
+
+        // 2. The "Context" (Equivalent to vars, payload, and attributes in Mule)
+        Map<String, Object> context = new HashMap<>();
+        context.put("name", "John Doe");
+        context.put("orderId", "ABC-123");
+        context.put("status", "SHIPPED");
+
+        // 3. Execution (Equivalent to the <parse-template> processor)
+        System.out.println("--- Parsing Template ---");
+        String result = parser.parse(template, context);
+
+        System.out.println("Output Result:");
+        System.out.println(result);
+    }
+
+    /**
+     * Replicates <parse-template> logic.
+     * Searches for ${key} and replaces it with values from the context map.
+     * * @param template The raw string with placeholders
+     * @param context  The data map (vars/payload)
+     * @return The populated string
+     */
+    public String parse(String template, Map<String, Object> context) {
+        if (template == null) return "";
+        
+        // Regex to find ${variableName}
+        Pattern pattern = Pattern.compile("\\$\\{(.+?)\\}");
+        Matcher matcher = pattern.matcher(template);
+        StringBuilder builder = new StringBuilder();
+        int i = 0;
+
+        while (matcher.find()) {
+            String replacement = String.valueOf(context.getOrDefault(matcher.group(1), ""));
+            builder.append(template, i, matcher.start());
+            builder.append(replacement);
+            i = matcher.end();
+        }
+        builder.append(template.substring(i));
+
+        return builder.toString();
+    }
+}

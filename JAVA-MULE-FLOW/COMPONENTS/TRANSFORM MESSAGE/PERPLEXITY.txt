@@ -1,0 +1,131 @@
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class TransformMessage {
+    private static final Logger logger = LoggerFactory.getLogger(TransformMessage.class);
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    
+    /**
+     * MuleSoft <ee:transform> with empty object payload equivalent
+     */
+    public Object transformToEmptyObject(Object inputPayload) {
+        // Exact equivalent of the provided DataWeave:
+        // %dw 2.0 output application/java --- {}
+        ObjectNode emptyObject = objectMapper.createObjectNode();
+        logger.info("Transformed payload to empty Java object");
+        return emptyObject;
+    }
+    
+    /**
+     * Generic DataWeave-style transformation methods
+     */
+    public Object transformJsonToJava(Object input) {
+        try {
+            if (input instanceof String) {
+                return objectMapper.readTree((String) input);
+            }
+            return input;
+        } catch (Exception e) {
+            logger.error("JSON transformation failed", e);
+            return new ObjectNode(objectMapper.getNodeFactory());
+        }
+    }
+    
+    /**
+     * Transform to specific Java types (common Mule patterns)
+     */
+    public Map<String, Object> transformToMap() {
+        return new HashMap<>();
+    }
+    
+    public String transformToJsonString() {
+        return "{}";
+    }
+    
+    /**
+     * MuleSoft <ee:transform> usage patterns
+     */
+    public Object processWithTransform(Object payload, String transformationType) {
+        switch (transformationType.toLowerCase()) {
+            case "empty-object":
+                return transformToEmptyObject(payload);
+            case "json":
+                return transformJsonToJava(payload);
+            case "string":
+                return transformToJsonString();
+            default:
+                return payload;
+        }
+    }
+    
+    // Exact MuleSoft Transform Message equivalent
+    public static class MuleTransformExample {
+        public static void main(String[] args) {
+            TransformMessage transformer = new TransformMessage();
+            
+            // Simulate incoming payload
+            Object inputPayload = Map.of("orderId", "12345", "status", "pending");
+            
+            // === MULESOFT EQUIVALENT EXACTLY:
+            // <ee:transform>
+            //   <ee:message>
+            //     <ee:set-payload><![CDATA[%dw 2.0 output application/java --- {}]]></ee:set-payload>
+            //   </ee:message>
+            // </ee:transform>
+            Object result = transformer.transformToEmptyObject(inputPayload);
+            
+            System.out.println("Transform result: " + result);
+            System.out.println("Type: " + result.getClass().getSimpleName());
+            // Output: Transform result: {}
+            // Type: ObjectNode
+        }
+    }
+}
+
+
+
+
+MuleSoft <ee:transform> Exact Mapping:
+
+text
+MuleSoft XML:
+<ee:transform doc:name="Transform Message">
+  <ee:message>
+    <ee:set-payload><![CDATA[%dw 2.0 output application/java --- {}]]></ee:set-payload>
+  </ee:message>
+</ee:transform>
+
+Java equivalent:
+Object result = transformer.transformToEmptyObject(inputPayload);
+
+
+
+
+xml
+<dependency>
+    <groupId>com.fasterxml.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>2.15.2</version>
+</dependency>
+<dependency>
+    <groupId>org.slf4j</groupId>
+    <artifactId>slf4j-api</artifactId>
+    <version>2.0.9</version>
+</dependency>
+
+
+
+
+Usage in Service:
+
+java
+public void processOrder(Object orderPayload) {
+    // This exactly replaces the MuleSoft transform
+    Object transformedPayload = transformer.transformToEmptyObject(orderPayload);
+    
+    // Continue processing with empty object
+    sendToNextService(transformedPayload);
+}

@@ -1,0 +1,170 @@
+package com.example.batchdemo;
+
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.configuration.annotation.EnableBatchProcessing;
+import org.springframework.batch.core.configuration.annotation.JobBuilderFactory;
+import org.springframework.batch.core.configuration.annotation.StepBuilderFactory;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemReader;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@SpringBootApplication
+@EnableBatchProcessing
+public class ConnectorloadBatchJobApplication {
+
+    @Autowired
+    private JobBuilderFactory jobBuilderFactory;
+
+    @Autowired
+    private StepBuilderFactory stepBuilderFactory;
+
+    // --- MODEL / ITEM ---
+
+    public static class Item {
+        private String payload;
+
+        public Item(String payload) {
+            this.payload = payload;
+        }
+
+        public String getPayload() {
+            return payload;
+        }
+
+        public void setPayload(String payload) {
+            this.payload = payload;
+        }
+
+        @Override
+        public String toString() {
+            return "Item{" + "payload='" + payload + '\'' + '}';
+        }
+    }
+
+    // --- READERS ---
+
+    @Bean
+    public ItemReader<Item> itemReaderForJob1() {
+        // Simulate input for connectorloadBatch_Job (with aggregator)
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> data = List.of("rec1_job1", "rec2_job1", "rec3_job1");
+
+            @Override
+            public Item read() {
+                if (currentIndex < data.size()) {
+                    return new Item(data.get(currentIndex++));
+                }
+                return null;
+            }
+        };
+    }
+
+    @Bean
+    public ItemReader<Item> itemReaderForJob2() {
+        // Simulate input for connectorloadBatch_Job2 (simple step, no aggregator)
+        return new ItemReader<Item>() {
+            private int currentIndex = 0;
+            private final List<String> data = List.of("rec1_job2", "rec2_job2");
+
+            @Override
+            public Item read() {
+                if (currentIndex < data.size()) {
+                    return new Item(data.get(currentIndex++));
+                }
+                return null;
+            }
+        };
+    }
+
+    // --- PROCESSOR (shared or per‑job) ---
+
+    @Bean
+    public ItemProcessor<Item, Item> itemProcessor() {
+        return item -> {
+            // Add “aggregator‑like” logic here if needed
+            item.setPayload("[PROCESSED] " + item.getPayload());
+            return item;
+        };
+    }
+
+    // --- WRITERS (chunked behavior = batch:aggregator equivalent) ---
+
+    @Bean
+    public ItemWriter<Item> itemWriterJob1() {
+        // This behaves like the <batch:step> with <batch:aggregator>
+        // i.e., many items are written in a batch
+        return (List<Item> items) -> {
+            System.out.println("Job1 (connectorloadBatch_Job) - Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+        };
+    }
+
+    @Bean
+    public ItemWriter<Item> itemWriterJob2() {
+        // Job2: no explicit aggregator, but still uses chunked writer
+        return (List<Item> items) -> {
+            System.out.println("Job2 (connectorloadBatch_Job2) - Writing batch of " + items.size() + " items:");
+            items.forEach(System.out::println);
+        };
+    }
+
+    // --- STEPS ---
+
+    @Bean
+    public Step batchStep1() {
+        // Represents Batch_Step with batch:aggregator
+        return stepBuilderFactory.get("Batch_Step")
+                .<Item, Item>chunk(10) // chunk size mimics aggregator behavior
+                .reader(itemReaderForJob1())
+                .processor(itemProcessor())
+                .writer(itemWriterJob1())
+                .build();
+    }
+
+    @Bean
+    public Step batchStep2() {
+        // Represents Batch_Step2 (no aggregator explicitly configured)
+        return stepBuilderFactory.get("Batch_Step2")
+                .<Item, Item>chunk(10)
+                .reader(itemReaderForJob2())
+                .processor(itemProcessor())
+                .writer(itemWriterJob2())
+                .build();
+    }
+
+    // --- JOBS ---
+
+    @Bean
+    public Job connectorloadBatchJob2() {
+        // Maps to <batch:job jobName="connectorloadBatch_Job2">
+        return jobBuilderFactory.get("connectorloadBatch_Job2")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep2())   // Batch_Step2
+                .build();
+    }
+
+    @Bean
+    public Job connectorloadBatchJob() {
+        // Maps to <batch:job jobName="connectorloadBatch_Job">
+        return jobBuilderFactory.get("connectorloadBatch_Job")
+                .incrementer(new RunIdIncrementer())
+                .start(batchStep1())   // Batch_Step with aggregator semantics in writer
+                .build();
+    }
+
+    // --- MAIN ---
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorloadBatchJobApplication.class, args);
+    }
+}

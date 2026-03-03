@@ -1,0 +1,50 @@
+<ee:transform doc:name="Transform Message">
+    <ee:message>
+        <ee:set-payload>
+            %dw 2.0
+            output application/java
+            ---
+            {
+            }
+        </ee:set-payload>
+    </ee:message>
+</ee:transform>
+
+
+
+
+package com.example.transform;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+@RestController
+public class TransformMessageApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(TransformMessageApplication.class, args);
+    }
+
+    /**
+     * Mule Equivalent:
+     * <ee:transform>
+     *   %dw 2.0
+     *   output application/java
+     *   ---
+     *   { }
+     * </ee:transform>
+     */
+    @GetMapping("/transform")
+    public Map<String, Object> transformMessage() {
+
+        // Equivalent to empty DataWeave output
+        Map<String, Object> payload = new HashMap<>();
+
+        return payload;
+    }
+}

@@ -1,0 +1,60 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class FirstSuccessfulApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(FirstSuccessfulApp.class, args);
+	}
+}
+
+@RestController
+class FirstSuccessfulController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(FirstSuccessfulController.class);
+
+	@GetMapping("/first-successful")
+	public String firstSuccessfulFlow() {
+		// This is the first <logger level="INFO">
+		log.info("Before first-successful (like Mule <logger>)");
+
+		// This mimics <first-successful>
+		String result;
+		try {
+			result = primaryService();
+			log.info("Primary service succeeded (first-successful took this branch)");
+		}
+		catch (Exception e) {
+			log.warn("Primary service failed, trying fallback...");
+			result = fallbackService();
+			log.info("Fallback service succeeded (first-successful took fallback)");
+		}
+
+		// This is the second <logger level="INFO">
+		log.info("After first-successful (like Mule <logger>)");
+
+		return "Result: " + result;
+	}
+
+	private String primaryService() {
+		// Simulate a failure (like a failing HTTP / DB call)
+		boolean primaryFails = true;
+		if (primaryFails) {
+			throw new RuntimeException("Primary service failed");
+		}
+		return "PRIMARY_OK";
+	}
+
+	private String fallbackService() {
+		// Fallback that always succeeds
+		return "FALLBACK_OK";
+	}
+}

@@ -1,0 +1,140 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class CamelMuleFullMigrationSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new CamelMuleFullMigrationSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. ON ERROR PROPAGATE MAPPING ---
+        // Mimics <on-error-propagate enableNotifications="true" logException="true" />
+        onException(Exception.class)
+            .routeId("on-error-propagate-handler")
+            // handled(false) = On Error Propagate (exception is re-thrown to caller)
+            .handled(false) 
+            .log(LoggingLevel.ERROR, "Propagating error: ${exception.message}")
+            .log(LoggingLevel.DEBUG, "${exception.stacktrace}")
+            .to("direct:customBusinessEvent"); // Notifications
+
+
+        // --- 2. SCHEDULER MAPPING ---
+        from("timer:batchTrigger?period=60000")
+            .routeId("Batch_Scheduler")
+            .to("direct:mainFlow");
+
+
+        // --- 3. CONFIGURATION & INTERCEPTORS ---
+        MemoryIdempotentRepository idempotentRepo = new MemoryIdempotentRepository();
+
+        interceptFrom()
+            .process(exchange -> {
+                String txId = exchange.getIn().getHeader("X-Transaction-ID", String.class);
+                if (txId == null) txId = UUID.randomUUID().toString();
+                exchange.setProperty("transactionId", txId);
+            });
+
+
+        // --- 4. TRANSFORM & TEMPLATE MAPPING ---
+        from("direct:transformMessage")
+            .routeId("Transform_Message")
+            .transform().groovy("def map = [:]; return map");
+
+        from("direct:parseTemplate")
+            .routeId("Parse_Template")
+            .to("mustache:templates/myTemplate.mustache");
+
+
+        // --- 5. LOGGER MAPPING ---
+        from("direct:standardLogger")
+            .log(LoggingLevel.INFO, "TxID: ${exchangeProperty.transactionId} - Payload: ${body}");
+
+
+        // --- 6. CACHE & KEY INVALIDATION ---
+        from("direct:invalidateKey")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE))
+            .setHeader(CaffeineConstants.KEY, header("targetKey"))
+            .to("caffeine-cache://myBusinessCache");
+
+        from("direct:invalidateCache")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE_ALL))
+            .to("caffeine-cache://myBusinessCache");
+
+
+        // --- 7. IDEMPOTENT VALIDATOR ---
+        from("direct:idempotentValidator")
+            .idempotentConsumer(header("messageId"), idempotentRepo)
+                .skipDuplicate(true)
+                .to("direct:mainFlow")
+            .end();
+
+
+        // --- 8. FLOW REFERENCE & DYNAMIC EVALUATE ---
+        from("direct:mainFlow")
+            .to("direct:transformMessage")
+            .to("direct:targetSubFlow");
+
+        from("direct:targetSubFlow")
+            .log("Executing sub-flow (c435b561-c8a4-44e8-a875-540ce8a17b4a)");
+
+        from("direct:dynamicEvaluate")
+            .recipientList(header("dynamicTarget"));
+
+
+        // --- 9. CUSTOM BUSINESS EVENT ---
+        from("direct:customBusinessEvent")
+            .log("Event 9bac1819-00f8-488f-a392-b96c63f25277 tracked.");
+
+
+        // --- 10. BATCH JOBS ---
+        from("direct:batchJob1").split(body()).to("direct:Batch_Step1");
+
+        from("direct:connectorloadBatch_Job2").split(body()).to("direct:Batch_Step2");
+
+        from("direct:connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Aggregated batch processing complete.");
+    }
+
+    /**
+     * Aggregation Strategy for Grouping
+     */
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

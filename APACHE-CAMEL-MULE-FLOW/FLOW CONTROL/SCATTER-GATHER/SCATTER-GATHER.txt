@@ -1,0 +1,6 @@
+<logger level="INFO" doc:name="Logger" doc:id="17c238a3-1fa3-4958-87cf-0e82797308af" />
+		<scatter-gather doc:name="Scatter-Gather" doc:id="3a3c0556-c143-4cc8-8449-52aa8661542f" >
+			<route >
+				<logger level="INFO" doc:name="Logger" doc:id="522a033a-d572-4c4e-b16b-a79a0700a748" />
+			</route>
+		</scatter-gather>

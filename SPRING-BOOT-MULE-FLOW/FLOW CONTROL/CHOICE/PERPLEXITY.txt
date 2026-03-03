@@ -1,0 +1,45 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class ChoiceApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(ChoiceApp.class, args);
+	}
+}
+
+@RestController
+class ChoiceController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(ChoiceController.class);
+
+	// Example: simulate a choice based on a query parameter
+	// Usage: /choice?status=ERROR
+	@GetMapping("/choice")
+	public String choiceFlow(
+		@RequestParam(defaultValue = "OK") String status
+	) {
+		// This block is the equivalent of the Mule <choice>:
+		if ("ERROR".equals(status)) {
+			// This is the <when> branch:
+			// <when><logger level="INFO" ... /></when>
+			log.info("Choice: status is ERROR (when branch)");
+			return "Executed WHEN branch (status=ERROR)";
+		}
+		else {
+			// This is the <otherwise> branch:
+			// <otherwise><logger level="INFO" ... /></otherwise>
+			log.info("Choice: status is NOT ERROR (otherwise branch)");
+			return "Executed OTHERWISE branch (status!=" + status + ")";
+		}
+	}
+}

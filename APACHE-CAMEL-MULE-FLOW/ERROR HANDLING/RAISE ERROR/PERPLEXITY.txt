@@ -1,0 +1,59 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RaiseErrorRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <raise-error>
+        from("direct:raiseError")
+            .routeId("Raise_error")
+            .log("About to raise error [doc:id=cd9f148e-1f03-4bac-90f6-69f70fc06251]")
+            .process(raiseErrorProcessor())
+            .log("This won't execute - route fails");
+
+        // With custom error type and message
+        from("direct:raiseCustomError")
+            .routeId("Raise_Custom_Error")
+            .setHeader("errorType", constant("VALIDATION"))
+            .setHeader("errorMessage", constant("Order validation failed"))
+            .process(raiseCustomErrorProcessor());
+    }
+
+    private org.apache.camel.Processor raiseErrorProcessor() {
+        return exchange -> {
+            // Equivalent to <raise-error/> - throws generic exception
+            String docId = "cd9f148e-1f03-4bac-90f6-69f70fc06251";
+            throw new RuntimeException("MuleSoft raise-error triggered [doc:id=" + docId + "]");
+        };
+    }
+
+    private org.apache.camel.Processor raiseCustomErrorProcessor() {
+        return exchange -> {
+            String errorType = exchange.getIn().getHeader("errorType", "BUSINESS", String.class);
+            String errorMessage = exchange.getIn().getHeader("errorMessage", "Business error occurred", String.class);
+            
+            // Create MuleSoft-like error structure
+            CamelBusinessException businessEx = new CamelBusinessException(errorType, errorMessage);
+            exchange.getMessage().setHeader("doc.id", "cd9f148e-1f03-4bac-90f6-69f70fc06251");
+            throw businessEx;
+        };
+    }
+
+    // Custom exception matching MuleSoft error structure
+    public static class CamelBusinessException extends RuntimeException {
+        private final String errorType;
+        
+        public CamelBusinessException(String errorType, String message) {
+            super(message);
+            this.errorType = errorType;
+        }
+        
+        public String getErrorType() { return errorType; }
+    }
+}

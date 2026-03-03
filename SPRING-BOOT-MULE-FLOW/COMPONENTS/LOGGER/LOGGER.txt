@@ -1,0 +1,1 @@
+		<logger level="INFO" doc:name="Logger" doc:id="3b02ec2c-54f1-43da-b75d-b756a61d6be9" />

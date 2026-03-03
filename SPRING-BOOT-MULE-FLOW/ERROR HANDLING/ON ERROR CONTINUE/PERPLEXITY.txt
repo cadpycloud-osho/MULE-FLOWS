@@ -1,0 +1,59 @@
+package com.example.demo;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootApplication
+public class OnErrorContinueApp {
+
+	public static void main(String[] args) {
+		SpringApplication.run(OnErrorContinueApp.class, args);
+	}
+}
+
+@RestController
+class OnErrorContinueController {
+
+	private static final Logger log =
+		LoggerFactory.getLogger(OnErrorContinueController.class);
+
+	// Simulates a step that may fail but should “continue” on error
+	@GetMapping("/do-work")
+	public String doWork() {
+		String result = "";
+
+		try {
+			result = callExternalService();
+		}
+		catch (Exception ex) {
+			// This is the equivalent of:
+			// <on-error-continue enableNotifications="true" logException="true" ... />
+			log.warn("On Error Continue: caught exception but continuing flow", ex);
+			// You can optionally:
+			//  - set a default payload
+			//  - emit a notification
+			result = "DEFAULT_RESULT_AFTER_ERROR";
+		}
+
+		// Continue with the rest of the flow
+		result = enrichResult(result);
+		return result;
+	}
+
+	private String callExternalService() {
+		// Simulate a failure (like connector load / HTTP / DB)
+		boolean simulateFailure = true;
+		if (simulateFailure) {
+			throw new RuntimeException("External service failed");
+		}
+		return "SUCCESS_FROM_SERVICE";
+	}
+
+	private String enrichResult(String input) {
+		return "ENRICHED: " + input;
+	}
+}

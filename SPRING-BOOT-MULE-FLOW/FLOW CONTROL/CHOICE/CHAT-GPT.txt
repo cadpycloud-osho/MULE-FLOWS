@@ -1,0 +1,40 @@
+package com.example.choice;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class ChoiceExampleApplication implements CommandLineRunner {
+
+    private static final Logger logger =
+            LoggerFactory.getLogger(ChoiceExampleApplication.class);
+
+    public static void main(String[] args) {
+        SpringApplication.run(ChoiceExampleApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        String status = "SUCCESS";  // Example condition
+
+        logger.info("Flow started");
+
+        // Equivalent to <choice>
+        if ("SUCCESS".equals(status)) {
+
+            // <when>
+            logger.info("Condition matched - Executing WHEN block");
+
+        } else {
+
+            // <otherwise>
+            logger.info("Condition failed - Executing OTHERWISE block");
+        }
+
+        logger.info("Flow completed");
+    }
+}

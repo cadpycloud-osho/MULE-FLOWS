@@ -1,0 +1,117 @@
+import org.apache.camel.AggregationStrategy;
+import org.apache.camel.Exchange;
+import org.apache.camel.LoggingLevel;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.main.Main;
+import org.apache.camel.support.processor.idempotent.MemoryIdempotentRepository;
+import org.apache.camel.component.caffeine.CaffeineConstants;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MuleToCamelUnifiedSolution extends RouteBuilder {
+
+    public static void main(String[] args) throws Exception {
+        Main main = new Main();
+        main.configure().addRoutesBuilder(new MuleToCamelUnifiedSolution());
+        main.run(args);
+    }
+
+    @Override
+    public void configure() throws Exception {
+
+        // --- 1. CONFIGURATION & REPOS ---
+        MemoryIdempotentRepository idempotentRepo = new MemoryIdempotentRepository();
+
+
+        // --- 2. PARSE TEMPLATE MAPPING ---
+        // Mimics <parse-template doc:id="684bde06-825e-4e94-98bf-9b560bc778f7" />
+        // This assumes you have a template file (e.g., myTemplate.mustache) 
+        // placeholders look like {{headers.myVariable}} or {{body}}
+        from("direct:parseTemplate")
+            .routeId("Parse_Template")
+            .to("mustache:templates/myTemplate.mustache")
+            .log("Template parsed successfully. Output: ${body}");
+
+
+        // --- 3. LOGGER MAPPING ---
+        from("direct:standardLogger")
+            .routeId("Standard_Logger")
+            .log(LoggingLevel.INFO, "Log Entry: ${body}");
+
+
+        // --- 4. CACHE & KEY INVALIDATION ---
+        from("direct:invalidateKey")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE))
+            .setHeader(CaffeineConstants.KEY, header("targetKey"))
+            .to("caffeine-cache://myBusinessCache");
+
+        from("direct:invalidateCache")
+            .setHeader(CaffeineConstants.ACTION, constant(CaffeineConstants.ACTION_INVALIDATE_ALL))
+            .to("caffeine-cache://myBusinessCache");
+
+
+        // --- 5. IDEMPOTENT VALIDATOR ---
+        from("direct:idempotentValidator")
+            .idempotentConsumer(header("messageId"), idempotentRepo)
+                .skipDuplicate(true)
+                .to("direct:mainFlow")
+            .end();
+
+
+        // --- 6. FLOW REFERENCE & DYNAMIC EVALUATE ---
+        from("direct:mainFlow")
+            .to("direct:targetSubFlow");
+
+        from("direct:targetSubFlow")
+            .to("direct:parseTemplate") // Example: Parsing a template inside a sub-flow
+            .log("Flow Ref (c435b561-c8a4-44e8-a875-540ce8a17b4a) finished.");
+
+        from("direct:dynamicEvaluate")
+            .recipientList(header("dynamicTarget"));
+
+
+        // --- 7. CUSTOM BUSINESS EVENT ---
+        from("direct:customBusinessEvent")
+            .log("Business Event 9bac1819-00f8-488f-a392-b96c63f25277 logged.");
+
+
+        // --- 8. BATCH JOBS ---
+        // Job 1 & 2 (Simple)
+        from("direct:batchJob1").split(body()).to("direct:Batch_Step1");
+        from("direct:connectorloadBatch_Job2").split(body()).to("direct:Batch_Step2");
+
+        // Job 3 (Aggregator)
+        from("direct:connectorloadBatch_Job")
+            .split(body())
+                .to("direct:Batch_Step");
+
+        from("direct:Batch_Step")
+            .aggregate(constant(true), new ListAggregationStrategy())
+                .completionSize(100)
+                .completionTimeout(1000)
+                .to("direct:processAggregatedResults");
+
+        from("direct:processAggregatedResults")
+            .log("Aggregated batch processing complete.");
+    }
+
+    /**
+     * Aggregation Strategy to group items into a List
+     */
+    public static class ListAggregationStrategy implements AggregationStrategy {
+        @Override
+        public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+            Object newBody = newExchange.getIn().getBody();
+            if (oldExchange == null) {
+                List<Object> list = new ArrayList<>();
+                list.add(newBody);
+                newExchange.getIn().setBody(list);
+                return newExchange;
+            } else {
+                List<Object> list = oldExchange.getIn().getBody(List.class);
+                list.add(newBody);
+                return oldExchange;
+            }
+        }
+    }
+}

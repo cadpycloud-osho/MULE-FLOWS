@@ -1,0 +1,64 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.time.LocalDateTime;
+
+public class SchedulerWithOnErrorPropagate implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerWithOnErrorPropagate.class);
+    private volatile boolean shouldContinue = true;
+    
+    public static void main(String[] args) {
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        scheduler.scheduleAtFixedRate(new SchedulerWithOnErrorPropagate(), 0, 1, TimeUnit.SECONDS);
+        
+        LOGGER.info("Scheduler with On Error Propagate started");
+        try {
+            Thread.currentThread().join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Main interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        // On Error Propagate: log + notify + rethrow (stop flow)
+        if (!shouldContinue) {
+            LOGGER.warn("Scheduler stopped due to propagated error");
+            return;
+        }
+        
+        try {
+            processPayload();
+            LOGGER.info("Processing succeeded at: {}", LocalDateTime.now());
+        } catch (Exception e) {
+            // On Error Propagate behavior:
+            // 1. logException="true" -> Log full exception
+            LOGGER.error("On Error Propagate - Exception at {}: {}", LocalDateTime.now(), e.getMessage(), e);
+            
+            // 2. enableNotifications="true" -> Send notification
+            sendNotification("Error propagated: " + e.getMessage());
+            
+            // 3. PROPAGATE: Stop execution by setting flag and rethrowing
+            shouldContinue = false;
+            throw new RuntimeException("Error propagated - flow execution stopped", e);
+        }
+    }
+    
+    private void processPayload() throws Exception {
+        if (Math.random() < 0.3) {
+            throw new RuntimeException("Critical CONNECTIVITY or VALIDATION error");
+        }
+        LOGGER.debug("Payload processed successfully");
+    }
+    
+    private void sendNotification(String message) {
+        LOGGER.warn("NOTIFICATION: {}", message);
+        // Email/Slack/Prometheus notification integration
+    }
+}

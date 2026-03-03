@@ -1,0 +1,57 @@
+package com.example.subflowdemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+public class SubFlowApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(SubFlowApplication.class, args);
+    }
+
+    // ---------------- MAIN FLOW CONTROLLER ----------------
+    @RestController
+    @RequestMapping("/api")
+    class MainFlowController {
+
+        private final FlowService flowService;
+
+        public MainFlowController(FlowService flowService) {
+            this.flowService = flowService;
+        }
+
+        @GetMapping("/connectorload")
+        public String mainFlow() {
+
+            System.out.println("Main Flow Started");
+
+            // Equivalent to <flow-ref name="connectorloadSub_Flow"/>
+            String result = flowService.connectorloadSubFlow("Input Data");
+
+            System.out.println("Main Flow Completed");
+
+            return result;
+        }
+    }
+
+    // ---------------- SERVICE (Contains Sub-Flow Logic) ----------------
+    @Service
+    class FlowService {
+
+        // Equivalent to Mule <sub-flow name="connectorloadSub_Flow">
+        public String connectorloadSubFlow(String input) {
+
+            System.out.println("Sub-Flow Executing with input: " + input);
+
+            // Add your processing logic here (DB, transform, API call, etc.)
+            String processed = "Processed: " + input;
+
+            System.out.println("Sub-Flow Completed");
+
+            return processed;
+        }
+    }
+}

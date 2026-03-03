@@ -1,0 +1,31 @@
+package com.example;
+
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SchedulerRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <scheduler> with <fixed-frequency>
+        from("scheduler://scheduler1?delay=5000&repeatCount=0")
+            .routeId("Scheduler")
+            .log("Scheduler triggered at ${date:now:yyyy-MM-dd HH:mm:ss}")
+            .setBody(simple("Scheduler payload at ${date:now:yyyy-MM-dd HH:mm:ss}"))
+            .process(schedulerProcessor());
+
+        // Alternative with more MuleSoft-like configuration
+        from("timer://scheduler2?delay=5000&fixedRate=true&repeatCount=0")
+            .routeId("Scheduler_FixedFrequency")
+            .log("Fixed frequency scheduler [doc:id=d72bb48a-6393-4295-807a-6c537f3fb632]: ${body}");
+    }
+
+    private org.apache.camel.Processor schedulerProcessor() {
+        return exchange -> {
+            exchange.getMessage().setHeader("schedulerId", "d72bb48a-6393-4295-807a-6c537f3fb632");
+            exchange.getMessage().setHeader("triggerTime", System.currentTimeMillis());
+        };
+    }
+}

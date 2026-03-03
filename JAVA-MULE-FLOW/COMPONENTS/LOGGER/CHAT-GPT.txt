@@ -1,0 +1,33 @@
+package com.example.logger;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@SpringBootApplication
+@RestController
+public class MuleLoggerEquivalentApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(MuleLoggerEquivalentApplication.class, args);
+    }
+
+    // Java Logger (Equivalent to Mule Logger)
+    private static final Logger logger = LoggerFactory.getLogger(MuleLoggerEquivalentApplication.class);
+
+
+    /**
+     * Mule Equivalent:
+     * <logger level="INFO"/>
+     */
+    @GetMapping("/log")
+    public String logMessage(@RequestParam String message) {
+
+        logger.info("Mule Logger Equivalent Message: {}", message);
+
+        return "Message logged successfully";
+    }
+}

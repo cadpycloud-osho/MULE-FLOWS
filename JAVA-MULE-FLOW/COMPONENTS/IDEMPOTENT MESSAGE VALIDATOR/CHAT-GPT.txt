@@ -1,0 +1,52 @@
+package com.example.idempotent;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+@SpringBootApplication
+@RestController
+public class IdempotentValidatorApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(IdempotentValidatorApplication.class, args);
+    }
+
+    // In-memory store (like Mule Object Store)
+    private Set<String> processedMessages = ConcurrentHashMap.newKeySet();
+
+    /**
+     * This API simulates Mule Flow processing
+     */
+    @PostMapping("/process")
+    public String processMessage(
+            @RequestHeader("messageId") String messageId,
+            @RequestBody String payload
+    ) {
+
+        if (isDuplicate(messageId)) {
+            return "Duplicate Message Detected - Rejected";
+        }
+
+        // Process message (your business logic here)
+        return "Message Processed Successfully: " + payload;
+    }
+
+    /**
+     * Idempotent Validator Logic
+     */
+    private boolean isDuplicate(String messageId) {
+
+        // already processed → duplicate
+        if (processedMessages.contains(messageId)) {
+            return true;
+        }
+
+        // mark as processed
+        processedMessages.add(messageId);
+        return false;
+    }
+}

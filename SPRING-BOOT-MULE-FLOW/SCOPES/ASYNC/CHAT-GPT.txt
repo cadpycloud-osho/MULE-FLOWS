@@ -1,0 +1,59 @@
+package com.example.asyncdemo;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+@EnableAsync
+public class AsyncApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(AsyncApplication.class, args);
+    }
+
+    // ---------------- CONTROLLER ----------------
+    @RestController
+    class DemoController {
+
+        private final AsyncService asyncService;
+
+        public DemoController(AsyncService asyncService) {
+            this.asyncService = asyncService;
+        }
+
+        @GetMapping("/trigger")
+        public String triggerAsyncProcess() {
+
+            // This runs asynchronously (like Mule <async>)
+            asyncService.runAsyncTask();
+
+            // Immediate response (does not wait)
+            return "Main flow completed. Async task started!";
+        }
+    }
+
+    // ---------------- SERVICE ----------------
+    @Service
+    class AsyncService {
+
+        @Async
+        public void runAsyncTask() {
+            try {
+                System.out.println("Async Task Started in Thread: " + Thread.currentThread().getName());
+
+                // Simulating long-running process
+                Thread.sleep(5000);
+
+                System.out.println("Async Task Completed");
+
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+}

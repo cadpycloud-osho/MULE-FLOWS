@@ -1,0 +1,109 @@
+import io.micrometer.core.instrument.Metrics;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.Step;
+import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.item.ItemWriter;
+import org.springframework.batch.item.support.ListItemReader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.expression.Expression;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.Arrays;
+
+@Configuration
+public class UnifiedBatchConfiguration {
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    // ========================================================================
+    // DYNAMIC EVALUATE (Replaces <ee:dynamic-evaluate>)
+    // ========================================================================
+    private Object evaluateDynamicExpression(String expressionString, Object context) {
+        ExpressionParser parser = new SpelExpressionParser();
+        Expression exp = parser.parseExpression(expressionString);
+        return exp.getValue(context);
+    }
+
+    // ========================================================================
+    // TRACKING (Replaces <tracking:custom-event>)
+    // ========================================================================
+    private void trackEvent(String jobName, String status) {
+        Metrics.counter("business.event", "job", jobName, "status", status).increment();
+    }
+
+    // ========================================================================
+    // JOB 1: Batch_Job1
+    // ========================================================================
+    @Bean
+    public Job batchJob1() {
+        return new JobBuilder("Batch_Job1", jobRepository)
+                .start(new StepBuilder("Batch_Step1", jobRepository)
+                        .<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("A", "B")))
+                        .writer(items -> trackEvent("Batch_Job1", "SUCCESS"))
+                        .build())
+                .build();
+    }
+
+    // ========================================================================
+    // JOB 2: connectorloadBatch_Job2
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob2() {
+        return new JobBuilder("connectorloadBatch_Job2", jobRepository)
+                .start(new StepBuilder("Batch_Step2", jobRepository)
+                        .<String, String>chunk(5, transactionManager)
+                        .reader(new ListItemReader<>(Arrays.asList("C", "D")))
+                        .writer(items -> trackEvent("connectorloadBatch_Job2", "PROCESSED"))
+                        .build())
+                .build();
+    }
+
+    // ========================================================================
+    // JOB 3: connectorloadBatch_Job (Aggregator + Dynamic Eval)
+    // ========================================================================
+    @Bean
+    public Job connectorloadBatchJob() {
+        return new JobBuilder("connectorloadBatch_Job", jobRepository)
+                .start(batchStepWithDynamicEval())
+                .build();
+    }
+
+    @Bean
+    public Step batchStepWithDynamicEval() {
+        return new StepBuilder("Batch_Step", jobRepository)
+                .<String, String>chunk(10, transactionManager) // Aggregator
+                .reader(new ListItemReader<>(Arrays.asList("1", "2", "3")))
+                .processor(dynamicProcessor())
+                .writer(aggregatedWriter())
+                .build();
+    }
+
+    @Bean
+    public ItemProcessor<String, String> dynamicProcessor() {
+        return item -> {
+            // Replicates dynamic-evaluate: evaluates a dynamic rule against the item
+            String dynamicRule = "toUpperCase()"; // This could come from a DB or Property
+            return (String) evaluateDynamicExpression("'" + item + "'." + dynamicRule, null);
+        };
+    }
+
+    @Bean
+    public ItemWriter<String> aggregatedWriter() {
+        return chunk -> {
+            System.out.println("Processing Aggregated Chunk of: " + chunk.size());
+            trackEvent("connectorloadBatch_Job", "AGGREGATED");
+        };
+    }
+}

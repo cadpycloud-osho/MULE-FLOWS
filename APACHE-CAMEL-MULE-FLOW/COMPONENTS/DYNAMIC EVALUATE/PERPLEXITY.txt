@@ -1,0 +1,93 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.Expression;
+import org.apache.camel.builder.RouteBuilder;
+import org.apache.camel.impl.DefaultCamelContext;
+import org.apache.camel.model.language.ScriptBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DynamicEvaluateRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Dynamic Evaluate equivalent - executes dynamic expression/script
+        from("direct:dynamicEvaluate")
+            .routeId("Dynamic_Evaluate")
+            .choice()
+                .when(header("expressionType").isEqualTo("simple"))
+                    .setBody(simple("${header.dynamicExpression}"))
+                .when(header("expressionType").isEqualTo("groovy"))
+                    .toD("language:groovy:${header.dynamicExpression}")
+                .when(header("expressionType").isEqualTo("javascript"))
+                    .toD("language:javascript:${header.dynamicExpression}")
+                .otherwise()
+                    .process(dynamicEvaluateProcessor())
+            .end()
+            .log("Dynamic evaluation result: ${body}");
+
+    }
+
+    // Generic processor for dynamic evaluation (MuleSoft ee:dynamic-evaluate equivalent)
+    private org.apache.camel.Processor dynamicEvaluateProcessor() {
+        return new org.apache.camel.Processor() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public void process(org.apache.camel.Exchange exchange) throws Exception {
+                String expression = exchange.getIn().getHeader("dynamicExpression", String.class);
+                String language = exchange.getIn().getHeader("language", "simple", String.class);
+                
+                if (expression == null || expression.trim().isEmpty()) {
+                    exchange.getIn().setBody(null);
+                    return;
+                }
+                
+                Expression exp;
+                switch (language.toLowerCase()) {
+                    case "groovy":
+                        exp = new ScriptBuilder("groovy", expression);
+                        break;
+                    case "javascript":
+                        exp = new ScriptBuilder("javascript", expression);
+                        break;
+                    case "xpath":
+                        exp = exchange.getContext().resolveLanguage("xpath").createExpression(expression);
+                        break;
+                    default:
+                        exp = exchange.getContext().resolveLanguage("simple").createExpression(expression);
+                }
+                
+                Object result = exp.evaluate(exchange, Object.class);
+                exchange.getIn().setBody(result);
+            }
+        };
+    }
+}
+
+
+
+
+
+
+Usage examples:
+
+java
+// Example 1: Simple language
+from("direct:start")
+    .setHeader("expressionType", constant("simple"))
+    .setHeader("dynamicExpression", simple("${body.toUpperCase()} + ' processed'"))
+    .to("direct:dynamicEvaluate");
+
+// Example 2: Groovy script
+from("direct:groovyTest")
+    .setHeader("expressionType", constant("groovy"))
+    .setHeader("dynamicExpression", constant("def name = request.headers['userName']; return 'Hello ' + name"))
+    .setHeader("userName", constant("CamelUser"))
+    .to("direct:dynamicEvaluate");
+
+// Example 3: Dynamic endpoint
+from("direct:dynamicEndpoint")
+    .setHeader("dynamicExpression", simple("direct:${header.targetStep}"))
+    .to("direct:dynamicEvaluate");

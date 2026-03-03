@@ -1,0 +1,7 @@
+<batch:job jobName="connectorloadBatch_Job" doc:id="c90e5b5f-0443-4856-b3a6-ffd7b6cb9497" >
+			<batch:process-records >
+				<batch:step name="Batch_Step" doc:id="a3eb90ee-cc95-423d-84fb-df13aa29d6bd" >
+					<batch:aggregator doc:name="Batch Aggregator" doc:id="47f68b8f-8468-4e36-aee0-efad9a40784f" />
+				</batch:step>
+			</batch:process-records>
+		</batch:job>

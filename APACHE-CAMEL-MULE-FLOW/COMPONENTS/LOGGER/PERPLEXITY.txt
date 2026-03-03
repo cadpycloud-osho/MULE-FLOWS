@@ -1,0 +1,43 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class LoggerRoute extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <logger level="INFO">
+        from("direct:logger")
+            .routeId("Logger")
+            .log("INFO", "Logger [${routeId}]: ${body} | ExchangeId: ${exchangeId} | CorrelationId: ${exchangeProperty.CamelCorrelationId}")
+            .process(loggerProcessor());
+
+        // Configurable logger with MuleSoft-like message formatting
+        from("direct:configurableLogger")
+            .routeId("Configurable_Logger")
+            .log(exchangeProperty("logLevel", String.class, "INFO"), 
+                exchangeProperty("logMessage", String.class, "${body}"))
+            .log("INFO", "Full context: Body=${body}, Headers=${headers}");
+    }
+
+    private org.apache.camel.Processor loggerProcessor() {
+        return exchange -> {
+            // Additional structured logging (MuleSoft logger equivalent)
+            String body = exchange.getIn().getBody(String.class);
+            String correlationId = exchange.getExchange().getProperty("CamelCorrelationId", String.class);
+            
+            exchange.getContext().getRouteController()
+                .getRoute("Logger").ifPresent(route -> {
+                    // Structured log data
+                    System.out.println(String.format(
+                        "[INFO] MuleLogger doc:id=3b02ec2c-54f1-43da-b75d-b756a61d6be9 | " +
+                        "body='%s' | correlationId='%s' | timestamp=%d",
+                        body, correlationId, System.currentTimeMillis()));
+                });
+        };
+    }
+}

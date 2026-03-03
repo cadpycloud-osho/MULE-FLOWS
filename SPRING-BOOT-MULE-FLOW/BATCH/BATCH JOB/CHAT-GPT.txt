@@ -1,0 +1,130 @@
+package com.example.batchdemo;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@SpringBootApplication
+public class ConnectorLoadBatchApplication implements CommandLineRunner {
+
+    public static void main(String[] args) {
+        SpringApplication.run(ConnectorLoadBatchApplication.class, args);
+    }
+
+    @Override
+    public void run(String... args) {
+
+        System.out.println("=========== STARTING BATCH JOBS ===========");
+
+        connectorloadBatch_Job2();   // First Mule Job
+        connectorloadBatch_Job();    // Second Mule Job with Aggregator
+
+        System.out.println("=========== ALL JOBS COMPLETED ===========");
+    }
+
+    // ======================================================
+    // Mule Job 1: connectorloadBatch_Job2 (Simple Processing)
+    // ======================================================
+    private void connectorloadBatch_Job2() {
+
+        System.out.println("\n--- Running connectorloadBatch_Job2 ---");
+
+        List<Record> records = generateRecords();
+
+        records.forEach(record -> {
+            Record processed = processRecordStep2(record);
+            System.out.println("Processed (Job2): ID=" + processed.getId()
+                    + ", Value=" + processed.getValue());
+        });
+
+        System.out.println("--- connectorloadBatch_Job2 Completed ---");
+    }
+
+    private Record processRecordStep2(Record record) {
+        // Simple transformation logic
+        record.setValue(record.getValue() * 2);
+        return record;
+    }
+
+    // ======================================================
+    // Mule Job 2: connectorloadBatch_Job (With Aggregator)
+    // ======================================================
+    private void connectorloadBatch_Job() {
+
+        System.out.println("\n--- Running connectorloadBatch_Job ---");
+
+        List<Record> records = generateRecords();
+
+        // Step Processing
+        List<Record> processedRecords = records.stream()
+                .map(this::processRecordStep)
+                .collect(Collectors.toList());
+
+        // Aggregator Logic (Group by category)
+        Map<String, List<Record>> aggregatedData = processedRecords.stream()
+                .collect(Collectors.groupingBy(Record::getCategory));
+
+        // Print Aggregated Output
+        aggregatedData.forEach((category, recordList) -> {
+            System.out.println("Category: " + category);
+            recordList.forEach(r ->
+                    System.out.println("   ID: " + r.getId()
+                            + " Value: " + r.getValue()));
+        });
+
+        System.out.println("--- connectorloadBatch_Job Completed ---");
+    }
+
+    private Record processRecordStep(Record record) {
+        // Example processing logic
+        record.setValue(record.getValue() + 10);
+        return record;
+    }
+
+    // ======================================================
+    // Common Utility
+    // ======================================================
+    private List<Record> generateRecords() {
+        return Arrays.asList(
+                new Record(1, "A", 100),
+                new Record(2, "A", 200),
+                new Record(3, "B", 300),
+                new Record(4, "B", 400),
+                new Record(5, "C", 500)
+        );
+    }
+
+    // ======================================================
+    // Record Model
+    // ======================================================
+    static class Record {
+        private int id;
+        private String category;
+        private int value;
+
+        public Record(int id, String category, int value) {
+            this.id = id;
+            this.category = category;
+            this.value = value;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        public String getCategory() {
+            return category;
+        }
+
+        public int getValue() {
+            return value;
+        }
+
+        public void setValue(int value) {
+            this.value = value;
+        }
+    }
+}

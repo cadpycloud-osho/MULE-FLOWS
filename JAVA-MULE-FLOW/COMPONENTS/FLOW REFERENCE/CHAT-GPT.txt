@@ -1,0 +1,40 @@
+package com.example.flowref;
+
+import org.springframework.stereotype.Service;
+
+// =====================================================
+// Sub Flow (Reusable Logic)
+// =====================================================
+
+@Service
+class SubFlowService {
+
+    public String executeSubFlow(String input) {
+        System.out.println("Inside SubFlow with input: " + input);
+        return input.toUpperCase();
+    }
+}
+
+// =====================================================
+// Main Flow (Calls SubFlow)  <-- Equivalent to flow-ref
+// =====================================================
+
+@Service
+class MainFlowService {
+
+    private final SubFlowService subFlowService;
+
+    public MainFlowService(SubFlowService subFlowService) {
+        this.subFlowService = subFlowService;
+    }
+
+    public void executeMainFlow() {
+
+        String input = "hello mule";
+
+        // Equivalent to <flow-ref name="SubFlow"/>
+        String result = subFlowService.executeSubFlow(input);
+
+        System.out.println("Returned to MainFlow: " + result);
+    }
+}

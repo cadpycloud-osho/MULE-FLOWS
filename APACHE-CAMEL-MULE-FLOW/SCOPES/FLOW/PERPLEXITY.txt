@@ -1,0 +1,34 @@
+package com.example;
+
+import org.apache.camel.Exchange;
+import org.apache.camel.builder.RouteBuilder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ConnectorLoadFlow2Route extends RouteBuilder {
+
+    @Override
+    public void configure() throws Exception {
+        
+        // Direct equivalent of MuleSoft <flow name="connectorloadFlow2">
+        from("direct:connectorloadFlow2")
+            .routeId("connectorloadFlow2")
+            .log("Entering connectorloadFlow2 [doc:id=8a0f9926-2394-489c-8228-38156fbc7f4e]")
+            .process(connectorLoadFlow2Processor())
+            .log("connectorloadFlow2 completed: ${body}");
+
+    }
+
+    private org.apache.camel.Processor connectorLoadFlow2Processor() {
+        return exchange -> {
+            // Flow-specific business logic for connectorloadFlow2
+            String input = exchange.getIn().getBody(String.class, "default");
+            exchange.getIn().setBody("connectorloadFlow2 processed: " + input);
+            
+            // Preserve MuleSoft flow metadata
+            exchange.getMessage().setHeader("flow.name", "connectorloadFlow2");
+            exchange.getMessage().setHeader("doc.id", "8a0f9926-2394-489c-8228-38156fbc7f4e");
+            exchange.getMessage().setHeader("flowCompleted", true);
+        };
+    }
+}

@@ -1,0 +1,38 @@
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class SchedulerEquivalent implements Runnable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchedulerEquivalent.class);
+    
+    public static void main(String[] args) {
+        // Equivalent to Mule Scheduler with fixed-frequency (default 1s, customizable)
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+        
+        // Schedule task to run repeatedly (fixed frequency)
+        // frequency=1, timeUnit=SECONDS (matches <fixed-frequency/> default behavior)
+        scheduler.scheduleAtFixedRate(new SchedulerEquivalent(), 0, 1, TimeUnit.SECONDS);
+        
+        // Keep app running (similar to Mule app deployment)
+        LOGGER.info("Scheduler started - equivalent to Mule <scheduler><fixed-frequency/></scheduler>");
+        try {
+            Thread.currentThread().join(); // Prevent main from exiting
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Scheduler interrupted", e);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+    
+    @Override
+    public void run() {
+        // Payload processing logic here (equivalent to Mule flow after scheduler)
+        LOGGER.info("Scheduler triggered at: {} - Processing flow payload", 
+                    java.time.LocalDateTime.now());
+        // Add your Mule flow logic: transformations, API calls, etc.
+        // e.g., DataWeave-like transformations or Java/Spring Boot calls
+    }
+}

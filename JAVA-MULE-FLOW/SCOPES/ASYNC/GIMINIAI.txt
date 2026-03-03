@@ -1,0 +1,40 @@
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Logger;
+
+public class MuleAsyncEquivalent {
+
+    private static final Logger logger = Logger.getLogger(MuleAsyncEquivalent.class.getName());
+    
+    // In a real app, use a managed thread pool rather than creating one every time
+    private static final ExecutorService asyncExecutor = Executors.newCachedThreadPool();
+
+    public void processFlow() {
+        logger.info("Main Flow: Starting execution...");
+
+        /* * This block represents the <async> scope
+         * We "Fire and Forget" by submitting a task to the executor
+         */
+        asyncExecutor.submit(() -> {
+            try {
+                // Simulate a time-consuming background task (e.g., sending an email or logging to DB)
+                Thread.sleep(2000); 
+                logger.info("Async Scope: Background processing complete!");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        // 3. The main flow continues IMMEDIATELY without waiting for the block above
+        logger.info("Main Flow: Moving to the next processor immediately...");
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        MuleAsyncEquivalent example = new MuleAsyncEquivalent();
+        example.processFlow();
+
+        // Prevent JVM from exiting immediately so we can see the async log
+        Thread.sleep(3000);
+        asyncExecutor.shutdown();
+    }
+}
